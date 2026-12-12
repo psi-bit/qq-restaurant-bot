@@ -2,7 +2,20 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
-const nodemailer = require('nodemailer');
+// 按需加载：nodemailer 是服务端唯一的第三方运行时依赖。
+// GitHub 源码包/zip 直接解压启动时没有 node_modules，不能在模块顶层 require，
+// 否则即使没启用邮件功能也会让整个管理台起不来。
+let driver;
+function mailDriver() {
+  if (driver !== undefined) return driver;
+  try {
+    driver = require('nodemailer');
+  } catch {
+    driver = null;
+    console.error('[mail] 缺少 nodemailer，邮件验证码不可用：请在项目根目录执行 npm ci');
+  }
+  return driver;
+}
 
 const CONFIG_FILE = path.join(__dirname, '..', 'config', 'mail.json');
 
@@ -23,9 +36,15 @@ function loadConfig() {
   }
 }
 
+/** 邮件功能是否真正可用（配置齐全 + 依赖已安装） */
+function isAvailable() {
+  return Boolean(loadConfig()) && Boolean(mailDriver());
+}
+
 function createTransport() {
   const config = loadConfig();
-  if (!config) return null;
+  const nodemailer = mailDriver();
+  if (!config || !nodemailer) return null;
   return nodemailer.createTransport({
     host: config.smtp.host,
     port: Number(config.smtp.port || 465),
@@ -41,7 +60,7 @@ async function sendCaptcha(to, code) {
   const config = loadConfig();
   if (!config) return { sent: false, reason: '未配置邮件' };
   const transport = createTransport();
-  if (!transport) return { sent: false, reason: '邮件配置无效' };
+  if (!transport) return { sent: false, reason: '邮件配置无效或缺少 nodemailer 依赖（请先执行 npm ci）' };
 
   const ttlMinutes = Math.round((config.captchaTtlMs || 5 * 60 * 1000) / 60000);
   const subject = config.subject || 'QQ经典餐厅智能助手 · 登录验证码';
@@ -71,4 +90,4 @@ async function sendCaptcha(to, code) {
   }
 }
 
-module.exports = { loadConfig, sendCaptcha };
+module.exports = { loadConfig, isAvailable, sendCaptcha };

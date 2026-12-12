@@ -8,6 +8,8 @@ const DATA_DIR = path.join(__dirname, '..', 'data');
 const SECRET_FILE = path.join(DATA_DIR, 'session-secret');
 const SESSION_FILE = path.join(DATA_DIR, 'sessions.json');
 const SESSION_TTL = 7 * 24 * 60 * 60 * 1000;
+// App 接入令牌：每次登录会话一个，未来客户端靠它读取该账号的游戏登录令牌
+const APP_TOKEN_PREFIX = 'qrs_';
 
 if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
 
@@ -44,9 +46,18 @@ function persistSessions() {
   fs.writeFileSync(SESSION_FILE, JSON.stringify(sessions, null, 2), { mode: 0o600 });
 }
 
+function newAppToken() {
+  return APP_TOKEN_PREFIX + crypto.randomBytes(24).toString('base64url');
+}
+
 function createSession(accountId) {
   const sid = crypto.randomUUID();
-  sessions[sid] = { sub: accountId, exp: Date.now() + SESSION_TTL };
+  sessions[sid] = {
+    sub: accountId,
+    exp: Date.now() + SESSION_TTL,
+    appToken: newAppToken(),
+    createdAt: new Date().toISOString(),
+  };
   persistSessions();
   return sid;
 }
@@ -59,6 +70,45 @@ function getSession(sid) {
     return null;
   }
   return sessions[sid];
+}
+
+/** 当前会话的 App 接入令牌；旧版会话文件没有该字段时按需补发 */
+function sessionAppToken(sid) {
+  const session = getSession(sid);
+  if (!session) return '';
+  if (!session.appToken) {
+    session.appToken = newAppToken();
+    persistSessions();
+  }
+  return session.appToken;
+}
+
+/** 重置当前会话的 App 接入令牌，旧令牌立刻失效 */
+function rotateAppToken(sid) {
+  const session = getSession(sid);
+  if (!session) return '';
+  session.appToken = newAppToken();
+  persistSessions();
+  return session.appToken;
+}
+
+/** 用 App 接入令牌反查会话（供客户端调用，不走网页登录态） */
+function getSessionByAppToken(token) {
+  if (!token || typeof token !== 'string' || !token.startsWith(APP_TOKEN_PREFIX)) return null;
+  const candidate = Buffer.from(token);
+  for (const [sid, session] of Object.entries(sessions)) {
+    if (!session || !session.appToken) continue;
+    const expected = Buffer.from(session.appToken);
+    if (expected.length !== candidate.length) continue;
+    if (!crypto.timingSafeEqual(expected, candidate)) continue;
+    if (session.exp < Date.now()) {
+      delete sessions[sid];
+      persistSessions();
+      return null;
+    }
+    return { sid, session };
+  }
+  return null;
 }
 
 function deleteSession(sid) {
@@ -127,6 +177,9 @@ module.exports = {
   SESSION_SECRET,
   createSession,
   getSession,
+  sessionAppToken,
+  rotateAppToken,
+  getSessionByAppToken,
   deleteSession,
   deleteSessionsFor,
   signToken,

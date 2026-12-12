@@ -8,6 +8,7 @@ import {
   Coins, Gem, RefreshCw, Plug, Gamepad2,
   TrendingUp, ChefHat, ScrollText, ListFilter, CircleX, CircleAlert,
   Minus, Plus,
+  KeyRound, Copy, Eye, EyeOff, RotateCcw, Smartphone,
 } from '@lucide/vue';
 import Card from '../components/ui/Card.vue';
 import Badge from '../components/ui/Badge.vue';
@@ -458,14 +459,87 @@ function onAccountSwitched(payload) {
   emit('toast', { message: `已切换到「${(payload && payload.name) || '新账号'}」` });
 }
 
+/* ---------------------- App 会话令牌（左侧栏最下方） ---------------------- */
+const appSessionInfo = ref(null);
+const appTokenShown = ref(false);
+const appTokenBusy = ref(false);
+let appTokenTimer = null;
+
+const appTokenText = computed(() => {
+  const token = appSessionInfo.value?.appToken || '';
+  if (!token) return '正在读取…';
+  return appTokenShown.value ? token : `${token.slice(0, 8)}••••••${token.slice(-6)}`;
+});
+
+const appTokenExpiry = computed(() => {
+  const raw = appSessionInfo.value?.expiresAt;
+  if (!raw) return '';
+  const date = new Date(raw);
+  if (Number.isNaN(date.getTime())) return '';
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+});
+
+async function loadAppSession() {
+  const { status, data } = await api('/api/app/session', { auth: true });
+  appSessionInfo.value = status === 200 && data.ok ? data : null;
+}
+
+async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch {
+    const area = document.createElement('textarea');
+    area.value = text;
+    area.style.position = 'fixed';
+    area.style.opacity = '0';
+    document.body.appendChild(area);
+    area.select();
+    document.execCommand('copy');
+    area.remove();
+  }
+}
+
+async function copyAppToken() {
+  const token = appSessionInfo.value?.appToken;
+  if (!token) return;
+  await copyText(token);
+  emit('toast', { message: '会话令牌已复制' });
+}
+
+async function copyAppEndpoint() {
+  const endpoint = appSessionInfo.value?.endpoint;
+  if (!endpoint) return;
+  await copyText(endpoint);
+  emit('toast', { message: '接口地址已复制' });
+}
+
+async function rotateAppToken() {
+  if (appTokenBusy.value) return;
+  appTokenBusy.value = true;
+  const { status, data } = await api('/api/app/session/rotate', { method: 'POST', auth: true });
+  appTokenBusy.value = false;
+  if (status === 200 && data.ok) {
+    appSessionInfo.value = data;
+    appTokenShown.value = true;
+    emit('toast', { message: '会话令牌已重置，旧令牌立即失效' });
+  } else {
+    emit('toast', { message: data.message || '重置失败', error: true });
+  }
+}
+
 function hideIcon() {
   if (icon.value) icon.value.hidden = true;
 }
 
 onMounted(() => {
-  if (icon.value && icon.value.complete && icon.value.naturalWidth === 0) hideIcon();
+  if (icon.value && icon.value.complete && icon.value.nativeWidth === 0) hideIcon();
 
   loadGame();
+  loadAppSession();
+  appTokenTimer = setInterval(() => {
+    if (document.visibilityState !== 'hidden') loadAppSession();
+  }, 60000);
   // 任意页面都持续同步资源快照，子页操作后切回主页时能立刻看到最新数据
   gameTimer = setInterval(() => {
     if (document.visibilityState !== 'hidden') loadGame();
@@ -474,7 +548,9 @@ onMounted(() => {
 
 onUnmounted(() => {
   if (gameTimer) clearInterval(gameTimer);
+  if (appTokenTimer) clearInterval(appTokenTimer);
   gameTimer = null;
+  appTokenTimer = null;
 });
 </script>
 
@@ -549,6 +625,64 @@ onUnmounted(() => {
             </button>
           </div>
         </nav>
+
+        <motion.div :initial="{ opacity: 0, y: 12 }" :animate="{ opacity: 1, y: 0 }" :transition="{ duration: 0.4, delay: 0.12, ease }">
+          <Card class="border-t-2 border-t-ink">
+            <div class="flex items-center justify-between gap-2">
+              <span class="font-mono text-[0.6875rem] font-bold uppercase tracking-[0.14em] text-muted-foreground">APP 会话令牌</span>
+              <Smartphone class="h-4 w-4 shrink-0 text-muted-foreground" :stroke-width="1.8" />
+            </div>
+            <p class="mt-2 text-xs leading-relaxed text-muted-foreground">
+              本次登录会话的接入令牌。客户端凭它从下方接口读取名下游戏账号的令牌信息。
+            </p>
+
+            <div class="mt-3 flex items-center gap-2 border border-border bg-muted px-3 py-2">
+              <KeyRound class="h-3.5 w-3.5 shrink-0 text-muted-foreground" :stroke-width="1.8" />
+              <code class="min-w-0 flex-1 break-all font-mono text-[0.6875rem] leading-relaxed">{{ appTokenText }}</code>
+              <button
+                type="button"
+                class="shrink-0 text-muted-foreground transition-colors hover:text-foreground"
+                :aria-label="appTokenShown ? '隐藏令牌' : '显示令牌'"
+                @click="appTokenShown = !appTokenShown"
+              >
+                <component :is="appTokenShown ? EyeOff : Eye" class="h-3.5 w-3.5" :stroke-width="1.8" />
+              </button>
+              <button type="button" class="shrink-0 text-muted-foreground transition-colors hover:text-foreground" aria-label="复制令牌" @click="copyAppToken">
+                <Copy class="h-3.5 w-3.5" :stroke-width="1.8" />
+              </button>
+            </div>
+
+            <div class="mt-2 flex gap-2">
+              <Button variant="outline" size="sm" class="flex-1" :loading="appTokenBusy" @click="rotateAppToken">
+                <RotateCcw class="h-3.5 w-3.5" /> 重置令牌
+              </Button>
+            </div>
+
+            <dl class="mt-3 space-y-1.5 border-t border-border pt-3 text-[0.6875rem]">
+              <div class="flex items-start justify-between gap-3">
+                <dt class="text-muted-foreground">有效期至</dt>
+                <dd class="font-mono font-semibold font-tabular">{{ appTokenExpiry || '—' }}</dd>
+              </div>
+              <div class="flex items-start justify-between gap-3">
+                <dt class="text-muted-foreground">可读取的游戏账号</dt>
+                <dd class="font-mono font-semibold font-tabular">{{ appSessionInfo?.gameAccountCount ?? '—' }} 个</dd>
+              </div>
+            </dl>
+
+            <div class="mt-3 border-t border-border pt-3">
+              <span class="font-mono text-[0.625rem] font-bold uppercase tracking-[0.12em] text-muted-foreground">客户端接口 · GET</span>
+              <div class="mt-1.5 flex items-start gap-2">
+                <code class="min-w-0 flex-1 break-all font-mono text-[0.625rem] leading-relaxed">{{ appSessionInfo?.endpoint || '—' }}</code>
+                <button type="button" class="shrink-0 text-muted-foreground transition-colors hover:text-foreground" aria-label="复制接口地址" @click="copyAppEndpoint">
+                  <Copy class="h-3.5 w-3.5" :stroke-width="1.8" />
+                </button>
+              </div>
+              <p class="mt-2 text-[0.625rem] leading-relaxed text-muted-foreground">
+                请求头 X-App-Token: &lt;会话令牌&gt;。退出登录、账号封禁或重置后旧令牌立即失效。
+              </p>
+            </div>
+          </Card>
+        </motion.div>
       </aside>
 
       <CardKeysView

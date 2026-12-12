@@ -86,9 +86,14 @@ npm run build
 start.bat
 ```
 
-- `start.bat`：HTTPS 模式（需 `certs/` 证书），`https://localhost:3010`
-- `start-http.bat`：HTTP 开发模式，`http://localhost:3010`（密码明文传输，仅限本机）
+- `start.bat`：HTTPS 模式（需 `certs/` 证书），`https://localhost:3010`。**后台常驻**：双击后服务脱离控制台运行，关掉黑窗口也不会停；只有 `stop.bat` 能停止。
+- `stop.bat`：按 `data/server.pid` 结束后台服务并清理记录。重复执行 `start.bat` 不会拉起第二个实例，重复执行 `stop.bat` 也不会报错。
+- `start-http.bat`：HTTP 开发模式（前台窗口），`http://localhost:3010`（密码明文传输，仅限本机）
 - `dev.bat`：Vite 前端热更新（`http://localhost:5173`），需后端已启动
+
+后台进程的 PID 写在 `data/server.pid`，标准输出与错误分别写入 `data/server.out.log`、`data/server.err.log`；可用 `node tools/service.js status` 查状态。启停逻辑集中在 `tools/service.js`（`spawn({ detached: true })` + `taskkill /T /F`），不依赖 PowerShell。
+
+直接下载源码 ZIP 解压后双击 `start.bat` 也可以：脚本会在缺少 `node_modules`、`web/dist` 或 `server/game/frames.json` 时自动执行 `npm ci`、`npm run build` 与模板复制，不需要手工准备依赖和构建产物。若启动时报 `Cannot find module 'nodemailer'`，说明 `npm ci` 被跳过或失败，手动执行一次 `npm ci` 再重启即可；邮件功能未启用时后端现在会照常启动。
 
 ### Linux
 
@@ -158,6 +163,20 @@ docker run -d --name qq-restaurant-bot -p 3010:3010 \
 
 访问 `http://localhost:3010`。
 
+### 客户端接入（App 会话令牌）
+
+每次网页登录会生成一枚 `qrs_` 开头的会话令牌，显示在左侧栏最下方，可显示、复制与重置。
+后续制作手机 App 时，客户端凭这枚令牌直接读取该网页账号名下所有游戏账号的令牌信息，无需网页登录态、也无需再启动独立的抓包令牌服务：
+
+```http
+GET /api/app/token
+X-App-Token: qrs_xxxxxxxx
+```
+
+也可用 `Authorization: Bearer <会话令牌>`。返回 `items[]`，每项含 `name`、`accountValue`、`token`（`qq1.` 开头）、`wsToken`、`hashKey`、`status` 与 `updatedAt`。配套接口：`GET /api/app/session`（网页端读取/展示）、`POST /api/app/session/rotate`（重置）。
+
+令牌随登录会话过期（7 天），退出登录、账号封禁/删除或重置后旧令牌立即失效。该令牌等价于游戏登录凭证，等同于密码保管，不要公开或写进客户端代码。
+
 ## 项目架构
 
 后端为单进程 Node.js HTTP/HTTPS 服务，同时托管前端静态产物与游戏协议会话；前端为 Vue 3 + Vite 单页应用，通过 `/api/*` 与后端通信。游戏侧使用自研 protobuf 帧经 WebSocket 与服务端交互，登录令牌与请求帧模板需自行准备。
@@ -166,11 +185,11 @@ docker run -d --name qq-restaurant-bot -p 3010:3010 \
 | --- | --- |
 | `server/index.js` | 服务入口：路由表、静态资源（含 `/caipu` `/pet` `/dex` 图标）、HTTP/HTTPS 启动、自启动与自动化调度 |
 | `server/api.js` | 全部 HTTP 接口实现：登录鉴权、账号管理、各功能页操作与设置接口 |
-| `server/security.js` / `server/store.js` | 会话签名与网页账号、卡密、会话的存储 |
+| `server/security.js` / `server/store.js` | 会话签名、App 会话令牌与网页账号、卡密、会话的存储 |
 | `server/game/session.js` | 核心：WebSocket 连接、协议帧收发、玩家/菜单/员工/好友/任务解析与全部游戏操作 |
 | `server/game/proto.js` / `ws.js` | protobuf 帧编解码（含 BigInt 精度）与 WebSocket 帧读写、`waitFor` 回包匹配 |
 | `server/game/manager.js` / `store.js` | 业务封装与账号作用域、游戏账号运行时状态持久化 |
-| `server/game/automation.js` | 12 项自动化配置、间隔校验、15 秒调度 tick 与场景锁执行器 |
+| `server/game/automation.js` | 13 项自动化配置、间隔校验、15 秒调度 tick 与场景锁执行器 |
 | `server/game/{dish,staff,pet,friend,dex,profile,gourmet,config}.js` | 各功能页的数据视图构建与配置映射 |
 | `server/game/data/Res*.json` | 从客户端配置表导出的菜品、宠物、任务、图鉴等静态数据 |
 | `server/game/frames.example.json` | 脱敏后的请求帧模板（复制为 `frames.json` 使用） |
@@ -178,25 +197,25 @@ docker run -d --name qq-restaurant-bot -p 3010:3010 \
 | `web/src/components/` / `api.js` | 通用 UI 组件、图表与前端请求封装 |
 | `web/dist/` | Vite 构建产物（本地生成，不入库） |
 | `picture/{caipu,pet,dex}/` | 菜谱、宠物、图鉴图标资源，由后端静态路由提供 |
-| `tools/` | 帧解析辅助与图标、配置表导出工具 |
+| `tools/` | 帧解析辅助、图标与配置表导出工具，以及 `service.js` 后台服务启停控制 |
 | `config/` / `certs/` / `data/` | 安全与邮件配置、HTTPS 证书、运行时数据（后三者含凭据，不入库） |
 | `vite.config.mjs` / `tailwind.config.js` / `package.json` | 前端构建、样式与依赖声明 |
 
 ## 代码结构
 
-按 git 跟踪的手写源码统计（排除 `package-lock.json` 与 `server/game/data/Res*.json` 等导出数据），共 76 个文本文件、约 15416 行：
+按 git 跟踪的手写源码统计（排除 `package-lock.json` 与 `server/game/data/Res*.json` 等导出数据），共 78 个文本文件、约 15929 行：
 
 | 类型 | 文件数 | 行数 | 行数占比 | 用途 |
 | --- | --- | --- | --- | --- |
-| JavaScript（.js/.mjs） | 37 | 8594 | 55.7% | 后端协议、接口、调度与工具脚本 |
-| Vue 单文件组件（.vue） | 28 | 6288 | 40.8% | 前端页面与组件 |
-| Markdown | 3 | 296 | 1.9% | 说明文档 |
+| JavaScript（.js/.mjs） | 38 | 8891 | 55.8% | 后端协议、接口、调度与工具脚本 |
+| Vue 单文件组件（.vue） | 28 | 6422 | 40.3% | 前端页面与组件 |
+| Markdown | 3 | 315 | 2.0% | 说明文档 |
 | CSS | 1 | 94 | 0.6% | 全局样式 |
 | JSON 配置示例 | 3 | 82 | 0.5% | 帧模板示例、邮件配置示例 |
-| 批处理（.bat） | 3 | 48 | 0.3% | Windows 启动与开发脚本 |
+| 批处理（.bat） | 4 | 111 | 0.7% | Windows 后台启停与开发脚本 |
 | HTML | 1 | 14 | 0.1% | 前端页面入口 |
 
-技术栈：Node.js（原生 http/https、protobuf 帧编解码）+ Vue 3 + Vite + Tailwind CSS，前端构建与启动脚本涉及少量批处理、CSS 与 Markdown。若把导出的 `Res*.json` 数据表与 `package-lock.json` 一并计入，文本文件共 96 个、59972 行，其中 JSON 占 74.4%、JavaScript 14.3%、Vue 10.5%。另有 653 个二进制资源（PNG 图标与项目截图等，约 20.8 MB），仓库合计 749 个文件。
+技术栈：Node.js（原生 http/https、protobuf 帧编解码）+ Vue 3 + Vite + Tailwind CSS，前端构建与启动脚本涉及少量批处理、CSS 与 Markdown。若把导出的 `Res*.json` 数据表与 `package-lock.json` 一并计入，文本文件共 98 个、60485 行，其中 JSON 占 73.8%、JavaScript 14.7%、Vue 10.6%。另有 653 个二进制资源（PNG 图标与项目截图等，约 20.8 MB），仓库合计 749 个文件。
 
 ## 版权声明
 

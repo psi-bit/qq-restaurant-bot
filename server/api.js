@@ -40,6 +40,24 @@ function sessionAccount(req) {
   return store.findById(decoded.sub) || null;
 }
 
+/** App 接入令牌的会话信息：只认网页登录态，且会话必须仍然有效 */
+function appSessionGuard(req) {
+  const decoded = security.readToken(bearer(req));
+  if (!decoded) return null;
+  const session = security.getSession(decoded.sid);
+  if (!session || session.sub !== decoded.sub) return null;
+  const account = store.findById(decoded.sub);
+  if (!account) return null;
+  return { sid: decoded.sid, session, account };
+}
+
+/** 客户端取令牌的完整地址：按请求自身的协议与 Host 拼，局域网也能直接填进 App */
+function appEndpoint(req) {
+  const scheme = req.socket?.encrypted ? 'https' : 'http';
+  const host = req.headers.host || `localhost:${process.env.PORT || 3010}`;
+  return `${scheme}://${host}/api/app/token`;
+}
+
 function adminGuard(req, label = '卡密') {
   const account = sessionAccount(req);
   if (!account) {
@@ -174,6 +192,10 @@ async function captcha(req, body, query) {
   const mail = mailer.loadConfig();
 
   if (mail) {
+    // 配了 SMTP 但缺依赖：明确报错，绝不退化成把验证码明文回给浏览器
+    if (!mailer.isAvailable()) {
+      return json(502, { ok: false, message: '邮件服务缺少 nodemailer 依赖，请在项目根目录执行 npm ci 后重启' });
+    }
     if (!email) {
       return json(400, { ok: false, message: '请先输入 QQ 邮箱，再获取验证码' });
     }
@@ -339,6 +361,82 @@ async function logout(req) {
   const decoded = security.readToken(bearer(req));
   if (decoded?.sid) security.deleteSession(decoded.sid);
   return json(200, { ok: true, message: '已退出登录' });
+}
+
+/* ---------------------- App 会话令牌（客户端接入） ---------------------- */
+
+function appSessionView(req, guard, appToken) {
+  return {
+    ok: true,
+    appToken,
+    expiresAt: new Date(guard.session.exp).toISOString(),
+    endpoint: appEndpoint(req),
+    email: guard.account.email,
+    gameAccountCount: gameScope(guard.account).length,
+  };
+}
+
+/** 左侧栏读取当前登录会话的 App 接入令牌 */
+async function appSession(req) {
+  const guard = appSessionGuard(req);
+  if (!guard) return json(401, { ok: false, message: '登录状态已失效，请重新登录' });
+  return json(200, appSessionView(req, guard, security.sessionAppToken(guard.sid)));
+}
+
+/** 手动重置：旧令牌立即失效，已配好的客户端需要重新填 */
+async function appSessionRotate(req) {
+  const guard = appSessionGuard(req);
+  if (!guard) return json(401, { ok: false, message: '登录状态已失效，请重新登录' });
+  const appToken = security.rotateAppToken(guard.sid);
+  return json(200, { ...appSessionView(req, guard, appToken), message: '会话令牌已重置' });
+}
+
+/**
+ * 客户端凭 App 接入令牌读取名下游戏账号的登录令牌信息。
+ * 认证只认 qrs_ 令牌，与网页登录态互相独立；会话过期/退出/封禁即失效。
+ */
+async function appGameToken(req, body, query) {
+  const ip = security.clientIp(req);
+  if (!security.rateLimit('app-token', ip, 60, 60 * 1000)) {
+    return json(429, { ok: false, message: '请求过于频繁，请稍后再试' });
+  }
+  const header = req.headers['x-app-token'];
+  const auth = String(req.headers.authorization || '');
+  const raw = String(header || (auth.startsWith('Bearer ') ? auth.slice(7) : '') || (query && query.get('token')) || '');
+  const hit = security.getSessionByAppToken(raw.trim());
+  if (!hit) return json(401, { ok: false, message: '会话令牌无效或已过期' });
+  const account = store.findById(hit.session.sub);
+  const usable = accountUsable(account);
+  if (!usable.ok) return json(usable.status, { ok: false, message: usable.message });
+
+  const scope = gameScope(account);
+  const active = pickScopedRecord(account);
+  const items = scope.map((record) => {
+    const credentials = gameStore.credentials(record);
+    const view = gameStore.publicView(record);
+    return {
+      id: record.id,
+      name: record.name,
+      accountValue: credentials.accountValue,
+      token: credentials.token,
+      wsToken: credentials.wsToken,
+      hashKey: credentials.hashKey,
+      hasToken: Boolean(credentials.token),
+      status: view.status,
+      running: view.running,
+      playerName: view.playerName,
+      updatedAt: view.updatedAt,
+      active: Boolean(active && active.id === record.id),
+    };
+  });
+  return json(200, {
+    ok: true,
+    email: account.email,
+    expiresAt: new Date(hit.session.exp).toISOString(),
+    issuedAt: new Date().toISOString(),
+    activeId: active ? active.id : null,
+    items,
+  });
 }
 
 async function adminListCardKeys(req, body, query) {
@@ -1463,6 +1561,9 @@ module.exports = {
   login,
   me,
   logout,
+  appSession,
+  appSessionRotate,
+  appGameToken,
   verifyCardKey,
   renew,
   adminListCardKeys,
