@@ -8,6 +8,8 @@ QQ经典餐厅管理台（qq-restaurant-bot）
 
 Node.js + Vue 3 实现的 QQ 经典餐厅辅助管理台，含菜谱、员工、宠物、好友、图鉴与自动化设置。
 
+登录与注册使用 4 位验证码：签发后 5 分钟内有效，输错不会销毁验证码，只有主动重发才作废旧码；同一邮箱两次重发需间隔 60 秒，连续输错 5 次会锁死该码。未配置 `config/mail.json` 时为演示模式，验证码直接显示在页面上。
+
 ## 项目截图
 
 ### 工作台
@@ -205,19 +207,19 @@ X-App-Token: qrs_xxxxxxxx
 
 ## 代码结构
 
-按 git 跟踪的手写源码统计（排除 `package-lock.json` 与 `server/game/data/Res*.json` 等导出数据），共 78 个文本文件、约 15956 行：
+按 git 跟踪的手写源码统计（排除 `package-lock.json` 与 `server/game/data/Res*.json` 等导出数据），共 78 个文本文件、约 16061 行：
 
 | 类型 | 文件数 | 行数 | 行数占比 | 用途 |
 | --- | --- | --- | --- | --- |
-| JavaScript（.js/.mjs） | 38 | 8916 | 55.9% | 后端协议、接口、调度与工具脚本 |
-| Vue 单文件组件（.vue） | 28 | 6422 | 40.2% | 前端页面与组件 |
-| Markdown | 3 | 317 | 2.0% | 说明文档 |
+| JavaScript（.js/.mjs） | 38 | 9015 | 56.1% | 后端协议、接口、调度与工具脚本 |
+| Vue 单文件组件（.vue） | 28 | 6426 | 40.0% | 前端页面与组件 |
+| Markdown | 3 | 319 | 2.0% | 说明文档 |
 | CSS | 1 | 94 | 0.6% | 全局样式 |
 | JSON 配置示例 | 3 | 82 | 0.5% | 帧模板示例、邮件配置示例 |
 | 批处理（.bat） | 4 | 111 | 0.7% | Windows 后台启停与开发脚本 |
 | HTML | 1 | 14 | 0.1% | 前端页面入口 |
 
-技术栈：Node.js（原生 http/https、protobuf 帧编解码）+ Vue 3 + Vite + Tailwind CSS，前端构建与启动脚本涉及少量批处理、CSS 与 Markdown。若把导出的 `Res*.json` 数据表与 `package-lock.json` 一并计入，文本文件共 98 个、60512 行，其中 JSON 占 73.8%、JavaScript 14.7%、Vue 10.6%。另有 653 个二进制资源（PNG 图标与项目截图等，约 20.8 MB），仓库合计 749 个文件。
+技术栈：Node.js（原生 http/https、protobuf 帧编解码）+ Vue 3 + Vite + Tailwind CSS，前端构建与启动脚本涉及少量批处理、CSS 与 Markdown。若把导出的 `Res*.json` 数据表与 `package-lock.json` 一并计入，文本文件共 98 个、60617 行，其中 JSON 占 73.6%、JavaScript 14.8%、Vue 10.6%。另有 653 个二进制资源（PNG 图标与项目截图等，约 20.8 MB），仓库合计 749 个文件。
 
 ## 版权声明
 

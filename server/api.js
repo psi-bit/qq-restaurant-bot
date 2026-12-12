@@ -14,10 +14,14 @@ const automation = require('./game/automation');
 
 const SESSION_TTL = 7 * 24 * 60 * 60 * 1000;
 const CAPTCHA_TTL = 5 * 60 * 1000;
+const CAPTCHA_RESEND_MS = 60 * 1000;
+const CAPTCHA_MAX_ATTEMPTS = 5;
 const MAX_FAILED = 5;
 const LOCK_MS = 5 * 60 * 1000;
 
 const captchas = new Map();
+// 上次「成功签发」时间：输错验证码不重置，只有真正重发才开始 60 秒冷却
+const captchaResendAt = new Map();
 
 // 虚拟账号：不存在的账号也做等价密码计算，抹平响应时间差异，防止账号枚举
 const DUMMY_SALT = crypto.randomBytes(16).toString('hex');
@@ -118,26 +122,63 @@ function gameGuard(req) {
   return { account: guard.account, record, scope };
 }
 
-function newCaptcha(email = '') {
+/** 冷却键：配了邮箱按邮箱，演示模式按 IP */
+function captchaKey(email, ip) {
+  return email ? `mail:${email.toLowerCase()}` : `ip:${ip}`;
+}
+
+function resendWaitMs(key) {
+  const last = captchaResendAt.get(key) || 0;
+  return Math.max(0, last + CAPTCHA_RESEND_MS - Date.now());
+}
+
+/** 只生成候选码，不入库；邮件发送成功后才 activateCaptcha 生效 */
+function makeCaptchaChallenge() {
   const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   let code = '';
   for (let i = 0; i < 4; i += 1) code += alphabet[crypto.randomInt(alphabet.length)];
-  const id = crypto.randomUUID();
-  captchas.set(id, { code, email: String(email || '').toLowerCase(), exp: Date.now() + CAPTCHA_TTL });
-  for (const [key, value] of captchas) if (value.exp < Date.now()) captchas.delete(key);
-  return { id, code };
+  return { id: crypto.randomUUID(), code };
 }
 
+/**
+ * 重发：这是唯一会销毁上一个验证码有效期的地方。
+ * 顺手清掉所有过期码与新码同邮箱（演示模式下同为空邮箱）的旧码。
+ */
+function activateCaptcha(email, challenge) {
+  const normalized = String(email || '').toLowerCase();
+  const now = Date.now();
+  for (const [key, value] of captchas) {
+    if (value.exp < now || value.email === normalized) captchas.delete(key);
+  }
+  for (const [key, at] of captchaResendAt) {
+    if (at + CAPTCHA_RESEND_MS < now) captchaResendAt.delete(key);
+  }
+  captchas.set(challenge.id, {
+    code: challenge.code,
+    email: normalized,
+    exp: now + CAPTCHA_TTL,
+    attempts: 0,
+  });
+}
+
+/** 校验不销毁验证码：错误可重试，只有重发或 5 分钟到期才失效；输错 5 次锁死防爆破 */
 function checkCaptcha(id, value, email = '') {
-  const entry = captchas.get(String(id || ''));
-  captchas.delete(String(id || ''));
-  if (!entry || entry.exp < Date.now()) {
+  const key = String(id || '');
+  const entry = captchas.get(key);
+  if (!entry) return { ok: false, message: '验证码已失效，请重新获取' };
+  if (entry.exp < Date.now()) {
+    captchas.delete(key);
     return { ok: false, message: '验证码已过期，请重新获取' };
   }
   if (entry.email && entry.email !== String(email || '').toLowerCase()) {
     return { ok: false, message: '验证码与邮箱不匹配，请重新获取' };
   }
   if (String(value || '').trim().toUpperCase() !== entry.code) {
+    entry.attempts = (entry.attempts || 0) + 1;
+    if (entry.attempts >= CAPTCHA_MAX_ATTEMPTS) {
+      captchas.delete(key);
+      return { ok: false, message: '验证码错误次数过多，请重新获取' };
+    }
     return { ok: false, message: '验证码不正确' };
   }
   return { ok: true };
@@ -188,9 +229,21 @@ async function captcha(req, body, query) {
   const rawEmail = String((query && query.get('email')) || body.email || '');
   const emailResult = validateEmail(rawEmail);
   const email = emailResult.ok ? emailResult.value : '';
-  const challenge = newCaptcha(email);
-  const mail = mailer.loadConfig();
+  const key = captchaKey(email, ip);
 
+  // 60 秒重发冷却：输错验证码不会重置，也不会作废旧码
+  const wait = resendWaitMs(key);
+  if (wait > 0) {
+    const seconds = Math.ceil(wait / 1000);
+    return json(429, {
+      ok: false,
+      message: `验证码已发送，请 ${seconds} 秒后再重发`,
+      retryAfterSeconds: seconds,
+      resendSeconds: CAPTCHA_RESEND_MS / 1000,
+    });
+  }
+
+  const mail = mailer.loadConfig();
   if (mail) {
     // 配了 SMTP 但缺依赖：明确报错，绝不退化成把验证码明文回给浏览器
     if (!mailer.isAvailable()) {
@@ -199,16 +252,30 @@ async function captcha(req, body, query) {
     if (!email) {
       return json(400, { ok: false, message: '请先输入 QQ 邮箱，再获取验证码' });
     }
+  }
+
+  const challenge = makeCaptchaChallenge();
+  if (mail) {
     const result = await mailer.sendCaptcha(email, challenge.code);
     if (!result.sent) {
+      // 发送失败：不激活新码、不销毁旧码、不启动冷却，允许立刻重试
       console.error('[mail] 验证码发送失败：', result.reason);
       return json(502, { ok: false, message: '验证码邮件发送失败，请稍后重试' });
     }
-    const masked = email ? email.replace(/^(\d{3})\d+(@qq\.com)$/i, '$1****$2') : '配置邮箱';
-    return json(200, { id: challenge.id, delivered: true, maskedEmail: masked, ttlSeconds: CAPTCHA_TTL / 1000 });
   }
 
-  return json(200, { ...challenge, demo: true, ttlSeconds: CAPTCHA_TTL / 1000 });
+  activateCaptcha(email, challenge);
+  captchaResendAt.set(key, Date.now());
+  const common = {
+    id: challenge.id,
+    ttlSeconds: CAPTCHA_TTL / 1000,
+    resendSeconds: CAPTCHA_RESEND_MS / 1000,
+  };
+  if (mail) {
+    const masked = email.replace(/^(\d{3})\d+(@qq\.com)$/i, '$1****$2');
+    return json(200, { ...common, delivered: true, maskedEmail: masked });
+  }
+  return json(200, { ...common, code: challenge.code, demo: true });
 }
 
 async function register(req, body) {

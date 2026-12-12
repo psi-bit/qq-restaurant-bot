@@ -15,7 +15,7 @@ import { useNotice } from '../useNotice';
 const emit = defineEmits(['toast', 'goto']);
 const form = reactive({ email: '', password: '', cardKey: '', captcha: '' });
 const busy = ref(false);
-const { challenge, emailSent, maskedEmail, loading: captchaLoading, error: captchaError, refresh } = useCaptcha(() => form.email);
+const { challenge, emailSent, maskedEmail, loading: captchaLoading, error: captchaError, resendLeft, refresh } = useCaptcha(() => form.email);
 const { message, kind, set, startLockCountdown } = useNotice();
 let redirectTimer = null;
 
@@ -40,13 +40,13 @@ async function submit() {
     startLockCountdown(data.retryAfterSeconds);
     return;
   }
-  refresh();
-
+  // 注册失败也不自动重发：验证码 5 分钟内一直有效
   if (data.ok) {
     emit('toast', { message: '注册成功，请登录' });
     redirectTimer = setTimeout(() => emit('goto', 'login'), 600);
     return;
   }
+  form.captcha = '';
   const text = data.message || (status === 0 ? '服务不可用' : '注册失败');
   set(text, 'error');
   emit('toast', { message: text, error: true });
@@ -88,22 +88,24 @@ onUnmounted(() => { if (redirectTimer) clearTimeout(redirectTimer); });
           <button
             type="button"
             class="mb-px flex h-[46px] min-w-[124px] shrink-0 -rotate-1 items-center justify-center gap-2 border border-dashed border-muted-foreground bg-butter px-3 font-mono text-base font-bold tracking-[0.08em] transition-transform duration-200 ease-out-quart hover:rotate-0 disabled:opacity-60"
-            :disabled="captchaLoading"
+            :disabled="captchaLoading || resendLeft > 0"
             @click="refresh"
           >
-            <span v-if="emailSent" class="text-xs">已发送</span>
+            <span v-if="resendLeft > 0" class="text-xs">{{ resendLeft }}s 后可重发</span>
+            <span v-else-if="emailSent" class="text-xs">已发送</span>
             <span v-else-if="captchaLoading" class="text-xs">发送中</span>
             <span v-else-if="challenge.id" class="tracking-[0.14em]">{{ challenge.code }}</span>
             <span v-else class="text-xs">获取</span>
             <RefreshCw class="h-3.5 w-3.5" :stroke-width="2.2" />
           </button>
-          <template #content>{{ emailSent ? '验证码已发送，点击重发' : '点击获取验证码' }}</template>
+          <template #content>{{ resendLeft > 0 ? `请 ${resendLeft} 秒后再重发` : (emailSent ? '验证码已发送，点击重发' : '点击获取验证码') }}</template>
         </Tooltip>
       </div>
       <p v-if="emailSent" class="font-mono text-[0.6875rem] text-success">验证码已发送至 {{ maskedEmail }}，请查收（含垃圾箱）</p>
-      <p v-else-if="captchaError" class="font-mono text-[0.6875rem] text-destructive">{{ captchaError }}</p>
+      <p v-if="captchaError" class="font-mono text-[0.6875rem] text-destructive">{{ captchaError }}</p>
       <p v-else-if="challenge.demo" class="font-mono text-[0.6875rem] text-muted-foreground">演示模式 · 验证码直接显示（未配置邮件）</p>
-      <p v-else class="font-mono text-[0.6875rem] text-muted-foreground">注册需要验证码，请先点击右侧「获取」</p>
+      <p v-else-if="!emailSent" class="font-mono text-[0.6875rem] text-muted-foreground">注册需要验证码，请先点击右侧「获取」</p>
+      <p class="font-mono text-[0.6875rem] text-muted-foreground">验证码 5 分钟内有效，重发需等待 60 秒；输错不会作废</p>
     </div>
 
     <div class="min-h-[44px]">
