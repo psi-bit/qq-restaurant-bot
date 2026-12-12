@@ -42,9 +42,16 @@ function onToast(payload) {
   showToast(message, error);
 }
 
+const isLoggedIn = computed(() => Boolean(account.value) && Boolean(localStorage.getItem('qr-token')));
+
 function goto(target) {
   if (target === 'home' && !localStorage.getItem('qr-token')) return;
   location.hash = `#/${target}`;
+}
+
+/** 左上角品牌区：已登录回主页，未登录才去登录页 */
+function goBrand() {
+  goto(isLoggedIn.value ? 'home' : 'login');
 }
 
 function applyTitle(value) {
@@ -115,7 +122,7 @@ onUnmounted(() => {
 
   <header class="relative z-10 border-b border-border bg-card">
     <div class="mx-auto flex h-[72px] w-[calc(100%-32px)] sm:w-[calc(100%-64px)] max-w-[1680px] items-center justify-between gap-6">
-      <a class="flex items-center gap-3 text-foreground no-underline" href="#/login" @click.prevent="goto('login')">
+      <a class="flex items-center gap-3 text-foreground no-underline" :href="isLoggedIn ? '#/home' : '#/login'" @click.prevent="goBrand">
         <span class="grid h-9 w-9 place-items-center border border-ink bg-ink font-display text-xl text-butter">
           <UtensilsCrossed class="h-5 w-5" :stroke-width="1.8" />
         </span>
