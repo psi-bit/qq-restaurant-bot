@@ -1,0 +1,58 @@
+[
+ {
+  "group_id": 1,
+  "source": 1,
+  "sort": 1,
+  "name": "川湘风味",
+  "family_id": 1
+ },
+ {
+  "group_id": 2,
+  "source": 1,
+  "sort": 2,
+  "name": "粤闽风味",
+  "family_id": 2
+ },
+ {
+  "group_id": 3,
+  "source": 1,
+  "sort": 3,
+  "name": "江浙风味",
+  "family_id": 3
+ },
+ {
+  "group_id": 4,
+  "source": 1,
+  "sort": 4,
+  "name": "东北风味",
+  "family_id": 4
+ },
+ {
+  "group_id": 5,
+  "source": 1,
+  "sort": 5,
+  "name": "西北风味",
+  "family_id": 5
+ },
+ {
+  "group_id": 6,
+  "source": 1,
+  "sort": 6,
+  "name": "西式料理",
+  "family_id": 6
+ },
+ {
+  "group_id": 7,
+  "source": 1,
+  "sort": 7,
+  "name": "烧烤夜宵",
+  "family_id": 7
+ },
+ {
+  "group_id": 8,
+  "source": 1,
+  "sort": 8,
+  "name": "甜品烘焙",
+  "family_id": 8
+ }
+]

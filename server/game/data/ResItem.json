@@ -1,0 +1,1966 @@
+[
+ {
+  "item_id": 1010001,
+  "max_count": 9999,
+  "name": "木纹桌椅",
+  "quality": 1,
+  "desc": "简朴的木制桌椅。"
+ },
+ {
+  "item_id": 1040001,
+  "max_count": 9999,
+  "name": "浅色瓷砖",
+  "quality": 1,
+  "desc": "干净明亮的浅米色方砖。"
+ },
+ {
+  "item_id": 1030001,
+  "max_count": 9999,
+  "name": "木纹壁纸",
+  "quality": 1,
+  "desc": "浅木色的竖纹壁纸。"
+ },
+ {
+  "item_id": 1090001,
+  "max_count": 1,
+  "name": "普通木门",
+  "quality": 1,
+  "desc": "简朴的木门，保护家的安全。"
+ },
+ {
+  "item_id": 1020001,
+  "max_count": 9999,
+  "name": "简易炉灶",
+  "quality": 1,
+  "desc": "木头搭起的简易炉灶。"
+ },
+ {
+  "item_id": 1070003,
+  "max_count": 9999,
+  "name": "编织出餐台",
+  "quality": 1,
+  "desc": "木条编得仔细，暖木色有着出手作的耐心。"
+ },
+ {
+  "item_id": 1070002,
+  "max_count": 9999,
+  "name": "绿意出餐台",
+  "quality": 1,
+  "desc": "苔绿木板拼接的出餐台，把前厅的春色接到了后厨。"
+ },
+ {
+  "item_id": 1070004,
+  "max_count": 9999,
+  "name": "棋盘格出餐台",
+  "quality": 1,
+  "desc": "棋盘格花纹的出餐台，经典永不过时。"
+ },
+ {
+  "item_id": 1070005,
+  "max_count": 9999,
+  "name": "祥云出餐台",
+  "quality": 1,
+  "desc": "墨黑柜面刻着祥云，讨个顺顺当当的彩头。"
+ },
+ {
+  "item_id": 1070006,
+  "max_count": 9999,
+  "name": "橄榄绿出餐台",
+  "quality": 1,
+  "desc": "台面留得宽敞，出餐讲的就是个利索。"
+ },
+ {
+  "item_id": 1070007,
+  "max_count": 9999,
+  "name": "万字纹出餐台",
+  "quality": 1,
+  "desc": "镂刻着万字纹的出餐台，愿此间福泽绵长。"
+ },
+ {
+  "item_id": 1070008,
+  "max_count": 9999,
+  "name": "榆木出餐台",
+  "quality": 1,
+  "desc": "纹理清晰的出餐台，盛好的菜摆得开。"
+ },
+ {
+  "item_id": 1070009,
+  "max_count": 9999,
+  "name": "胡木出餐台",
+  "quality": 1,
+  "desc": "刻着叶片花纹的出餐台，摆菜正方便。"
+ },
+ {
+  "item_id": 1070001,
+  "max_count": 1,
+  "name": "木制出餐台",
+  "quality": 1,
+  "desc": "长木台面，方便摆放做好的菜。"
+ },
+ {
+  "item_id": 1080001,
+  "max_count": 1,
+  "name": "简朴学艺台",
+  "quality": 1,
+  "desc": "放着炒锅和案板的简朴学艺台。"
+ },
+ {
+  "item_id": 1090002,
+  "max_count": 1,
+  "name": "油漆木门",
+  "quality": 1,
+  "desc": "刷过漆的木门，美观又实用。"
+ },
+ {
+  "item_id": 1040033,
+  "max_count": 9999,
+  "name": "金线地砖",
+  "quality": 1,
+  "desc": "绛红做底，金线描边，铺开显得落落大方。"
+ },
+ {
+  "item_id": 3001,
+  "max_count": 999,
+  "name": "番茄"
+ },
+ {
+  "item_id": 1040002,
+  "max_count": 9999,
+  "name": "麦香原木地板",
+  "quality": 1,
+  "desc": "散发着木香的原木地板。"
+ },
+ {
+  "item_id": 1070010,
+  "max_count": 9999,
+  "name": "胡桃木出餐台",
+  "quality": 1,
+  "desc": "胡桃木色温润，稳稳接住每一道菜品。"
+ },
+ {
+  "item_id": 1070011,
+  "max_count": 9999,
+  "name": "明火出餐台",
+  "quality": 1,
+  "desc": "刚做好的菜就放这儿，趁热端上桌最香。"
+ },
+ {
+  "item_id": 1070012,
+  "max_count": 9999,
+  "name": "暖木出餐台",
+  "quality": 1,
+  "desc": "暖木台面带饼干色，专留给做好的美食。"
+ },
+ {
+  "item_id": 1070013,
+  "max_count": 9999,
+  "name": "大理石出餐台",
+  "quality": 1,
+  "desc": "大理石台面光滑，正好摆放出餐的盘子。"
+ },
+ {
+  "item_id": 1070014,
+  "max_count": 9999,
+  "name": "蔚蓝出餐台",
+  "quality": 1,
+  "desc": "浅木台面留出一整块空处，专门放盛好的菜。"
+ },
+ {
+  "item_id": 1070015,
+  "max_count": 9999,
+  "name": "木箱出餐台",
+  "quality": 1,
+  "desc": "一盘盘的做好的美食，都从这张木台上端出去。"
+ },
+ {
+  "item_id": 1070017,
+  "max_count": 9999,
+  "name": "黑金出餐台",
+  "quality": 1,
+  "desc": "金包角的出餐台，也给黑木点了几笔亮色。"
+ },
+ {
+  "item_id": 1070018,
+  "max_count": 9999,
+  "name": "谷仓出餐台",
+  "quality": 1,
+  "desc": "木板拼起来的出餐台，简简单单但是好用。"
+ },
+ {
+  "item_id": 1070016,
+  "max_count": 9999,
+  "name": "枣木出餐台",
+  "quality": 1,
+  "desc": "枣木柜身做得扎实，经得住餐厅一天到晚出餐。"
+ },
+ {
+  "item_id": 1020003,
+  "max_count": 9999,
+  "name": "纯白厨灶",
+  "quality": 1,
+  "desc": "高档的纯白色炉灶，为后厨保驾护航。"
+ },
+ {
+  "item_id": 1020002,
+  "max_count": 9999,
+  "name": "橡木厨灶",
+  "quality": 1,
+  "desc": "双圈炉灶，让满屋青翠里也有了一点烟火气。"
+ },
+ {
+  "item_id": 1020004,
+  "max_count": 9999,
+  "name": "小熊厨灶",
+  "quality": 1,
+  "desc": "两只圆耳朵探出炉面，小熊大厨要露一手。"
+ },
+ {
+  "item_id": 1020005,
+  "max_count": 9999,
+  "name": "烈火厨灶",
+  "quality": 1,
+  "desc": "炒江湖菜，灶火就得有这股子劲儿！"
+ },
+ {
+  "item_id": 1020006,
+  "max_count": 9999,
+  "name": "薄荷厨灶",
+  "quality": 1,
+  "desc": "颜色清新的厨灶，做饭也有好心情。"
+ },
+ {
+  "item_id": 1020007,
+  "max_count": 9999,
+  "name": "青瓷厨灶",
+  "quality": 1,
+  "desc": "青瓷小炉，文火徐煨，方得清鲜。"
+ },
+ {
+  "item_id": 1020008,
+  "max_count": 9999,
+  "name": "红砖厨灶",
+  "quality": 1,
+  "desc": "大火爆炒，锅气就从这里来。"
+ },
+ {
+  "item_id": 1020009,
+  "max_count": 9999,
+  "name": "粗陶厨灶",
+  "quality": 1,
+  "desc": "火候拿得准，热菜才烧得香。"
+ },
+ {
+  "item_id": 1020010,
+  "max_count": 9999,
+  "name": "鎏金厨灶",
+  "quality": 1,
+  "desc": "高端厨灶，好大厨就要用好灶。"
+ },
+ {
+  "item_id": 1020011,
+  "max_count": 9999,
+  "name": "炭火厨灶",
+  "quality": 1,
+  "desc": "烤网底下炭火正旺，独特口味就靠它。"
+ },
+ {
+  "item_id": 1020012,
+  "max_count": 9999,
+  "name": "饼干厨灶",
+  "quality": 1,
+  "desc": "粉色花瓣围着炉面，做菜的心情也甜蜜了起来。"
+ },
+ {
+  "item_id": 1020013,
+  "max_count": 9999,
+  "name": "银白厨灶",
+  "quality": 1,
+  "desc": "银白炉上能煎出焦香，也能慢煨一锅清汤。"
+ },
+ {
+  "item_id": 1020014,
+  "max_count": 9999,
+  "name": "花朵厨灶",
+  "quality": 1,
+  "desc": "花朵外形的炉灶，好的厨师离不开它。"
+ },
+ {
+  "item_id": 1020015,
+  "max_count": 9999,
+  "name": "暖炉厨灶",
+  "quality": 1,
+  "desc": "炉火烧得稳，饭菜的香气一会儿就飘出来了。"
+ },
+ {
+  "item_id": 1020017,
+  "max_count": 9999,
+  "name": "红金厨灶",
+  "quality": 1,
+  "desc": "炉火可急可缓，火候的分寸全在手上。"
+ },
+ {
+  "item_id": 1020018,
+  "max_count": 9999,
+  "name": "草地厨灶",
+  "quality": 1,
+  "desc": "草绿的厨灶映着炉火，做菜时火力集中。"
+ },
+ {
+  "item_id": 1020016,
+  "max_count": 9999,
+  "name": "陶瓷厨灶",
+  "quality": 1,
+  "desc": "加热均匀的陶瓷厨灶，让食材享受高端的烹饪。"
+ },
+ {
+  "item_id": 1020019,
+  "max_count": 9999,
+  "name": "薰衣草厨灶",
+  "quality": 1,
+  "desc": "小灶专心做菜，薰衣草色是它的一点小心思。"
+ },
+ {
+  "item_id": 1040026,
+  "max_count": 9999,
+  "name": "浅蓝地砖",
+  "quality": 1,
+  "desc": "浅蓝色的淡雅地砖，是天空最清澈的颜色。"
+ },
+ {
+  "item_id": 1040028,
+  "max_count": 9999,
+  "name": "紫藤地砖",
+  "quality": 1,
+  "desc": "紫藤花颜色的地砖，为餐厅增加一抹色彩。"
+ },
+ {
+  "item_id": 1040030,
+  "max_count": 9999,
+  "name": "抹茶地砖",
+  "quality": 1,
+  "desc": "抹茶绿的地砖，轻盈又飘逸。"
+ },
+ {
+  "item_id": 1040034,
+  "max_count": 9999,
+  "name": "石砖地板",
+  "quality": 1,
+  "desc": "厚实的素石铺成地面，有老式厅堂的沉稳。"
+ },
+ {
+  "item_id": 1040013,
+  "max_count": 9999,
+  "name": "双拼地砖",
+  "quality": 1,
+  "desc": "素雅简朴的地砖，留白也有韵味。"
+ },
+ {
+  "item_id": 1040005,
+  "max_count": 9999,
+  "name": "花信地砖",
+  "quality": 1,
+  "desc": "米白砖上，浅蓝小花一朵接一朵。"
+ },
+ {
+  "item_id": 1040003,
+  "max_count": 9999,
+  "name": "绿意地砖",
+  "quality": 1,
+  "desc": "深浅绿的地砖铺开，春日扎根脚下。"
+ },
+ {
+  "item_id": 1040007,
+  "max_count": 9999,
+  "name": "斑点地砖",
+  "quality": 1,
+  "desc": "斑点一串串排开，把鹅卵石的灵动搬回餐厅。"
+ },
+ {
+  "item_id": 1040009,
+  "max_count": 9999,
+  "name": "四方地砖",
+  "quality": 1,
+  "desc": "方中套方，红白相间，老馆子有自己的讲究。"
+ },
+ {
+  "item_id": 1040011,
+  "max_count": 9999,
+  "name": "双色地砖",
+  "quality": 1,
+  "desc": "绿白各占一格，老冰室的地板就是这个味。"
+ },
+ {
+  "item_id": 1040015,
+  "max_count": 9999,
+  "name": "暖色地砖",
+  "quality": 1,
+  "desc": "浅沙色的砖面，衬得餐厅里也暖洋洋。"
+ },
+ {
+  "item_id": 1040017,
+  "max_count": 9999,
+  "name": "丝路地砖",
+  "quality": 1,
+  "desc": "丝路独有花纹的地砖，色彩鲜艳。"
+ },
+ {
+  "item_id": 1040019,
+  "max_count": 9999,
+  "name": "烟灰地砖",
+  "quality": 1,
+  "desc": "烟灰色的石纹深浅不一，干净又雅致。"
+ },
+ {
+  "item_id": 1040021,
+  "max_count": 9999,
+  "name": "水磨纹石砖",
+  "quality": 1,
+  "desc": "灰色砖面磨得平整，细密的水磨纹里还能看见石粒。"
+ },
+ {
+  "item_id": 1040023,
+  "max_count": 9999,
+  "name": "玫粉地砖",
+  "quality": 1,
+  "desc": "甜点屋偏爱草莓色，连地砖也要精致。"
+ },
+ {
+  "item_id": 1040025,
+  "max_count": 9999,
+  "name": "金边地砖",
+  "quality": 1,
+  "desc": "细金边圈着一地蓝花，这里的花一直开着。"
+ },
+ {
+  "item_id": 1040027,
+  "max_count": 9999,
+  "name": "甲板地砖",
+  "quality": 1,
+  "desc": "浅木纹一条条向前铺，把甲板的样子留在屋里。"
+ },
+ {
+  "item_id": 1040029,
+  "max_count": 9999,
+  "name": "杏色地砖",
+  "quality": 1,
+  "desc": "杏色铺在地上，屋里的光也显得暖了几分。"
+ },
+ {
+  "item_id": 1040035,
+  "max_count": 9999,
+  "name": "牧场地砖",
+  "quality": 1,
+  "desc": "浅砖里掺几块杏色，俏皮又活泼。"
+ },
+ {
+  "item_id": 1040031,
+  "max_count": 9999,
+  "name": "描金地砖",
+  "quality": 1,
+  "desc": "金线描摹的地砖，大气又吉利。"
+ },
+ {
+  "item_id": 1040037,
+  "max_count": 9999,
+  "name": "浅陶地砖",
+  "quality": 1,
+  "desc": "粉色浅浅晕在陶砖上，暖得刚刚好。"
+ },
+ {
+  "item_id": 1040006,
+  "max_count": 9999,
+  "name": "菱格地砖",
+  "quality": 1,
+  "desc": "轻快俏皮的菱形纹路地砖，让地面变得清爽。"
+ },
+ {
+  "item_id": 1040004,
+  "max_count": 9999,
+  "name": "落叶地砖",
+  "quality": 1,
+  "desc": "有着落叶纹样的地砖，踩上去好似能听到咔咔声。"
+ },
+ {
+  "item_id": 1040008,
+  "max_count": 9999,
+  "name": "蜂蜜地板",
+  "quality": 1,
+  "desc": "金黄顺着木纹铺开，仿佛能闻到蜂蜜的香甜。"
+ },
+ {
+  "item_id": 1040010,
+  "max_count": 9999,
+  "name": "墨色地砖",
+  "quality": 1,
+  "desc": "金线描边的黑色地砖，低调又奢华。"
+ },
+ {
+  "item_id": 1040012,
+  "max_count": 9999,
+  "name": "蓝框地砖",
+  "quality": 1,
+  "desc": "灰蓝色的线勾勒出几何纹样，大方又简洁。"
+ },
+ {
+  "item_id": 1040014,
+  "max_count": 9999,
+  "name": "灰石砖",
+  "quality": 1,
+  "desc": "水乡常见的灰石地砖，结实又耐用。"
+ },
+ {
+  "item_id": 1040016,
+  "max_count": 9999,
+  "name": "深棕地砖",
+  "quality": 1,
+  "desc": "深枣棕的地砖，样式简单不简陋。"
+ },
+ {
+  "item_id": 1040018,
+  "max_count": 9999,
+  "name": "沙金地砖",
+  "quality": 1,
+  "desc": "画着几何线条的地砖，地上铺开一片沙金。"
+ },
+ {
+  "item_id": 1040020,
+  "max_count": 9999,
+  "name": "咖格地砖",
+  "quality": 1,
+  "desc": "深浅咖色一格套一格，方纹齐整，颜色柔和。"
+ },
+ {
+  "item_id": 1040022,
+  "max_count": 9999,
+  "name": "石板地砖",
+  "quality": 1,
+  "desc": "大小石板错着拼，把街边石路的质感带进餐厅。"
+ },
+ {
+  "item_id": 1040024,
+  "max_count": 9999,
+  "name": "焦糖地砖",
+  "quality": 1,
+  "desc": "焦糖色的地砖，让餐厅散发出糖果的甜蜜。"
+ },
+ {
+  "item_id": 1030003,
+  "max_count": 9999,
+  "name": "深蓝墙纸",
+  "quality": 1,
+  "desc": "搭配规整的线框的墙纸，沉稳又有规矩。"
+ },
+ {
+  "item_id": 1030002,
+  "max_count": 9999,
+  "name": "树叶墙纸",
+  "quality": 1,
+  "desc": "枝叶在墙上舒展，春色从这里起笔。"
+ },
+ {
+  "item_id": 1030004,
+  "max_count": 9999,
+  "name": "钥匙壁纸",
+  "quality": 1,
+  "desc": "小钥匙排得齐齐整整，小熊到底有多少秘密？"
+ },
+ {
+  "item_id": 1030005,
+  "max_count": 9999,
+  "name": "如意墙纸",
+  "quality": 1,
+  "desc": "大红墙，细金边，小馆的生意也吉祥如意。"
+ },
+ {
+  "item_id": 1030006,
+  "max_count": 9999,
+  "name": "绿釉墙纸",
+  "quality": 1,
+  "desc": "有着绿色墙裙的墙纸，老店的墙就爱这样贴。"
+ },
+ {
+  "item_id": 1030007,
+  "max_count": 9999,
+  "name": "棂花墙纸",
+  "quality": 1,
+  "desc": "一壁花棂，疏密有致，颇得园林长廊之雅。"
+ },
+ {
+  "item_id": 1030008,
+  "max_count": 9999,
+  "name": "茅草墙纸",
+  "quality": 1,
+  "desc": "茅草盖在墙头，别有一番风味。"
+ },
+ {
+  "item_id": 1030009,
+  "max_count": 9999,
+  "name": "釉彩墙纸",
+  "quality": 1,
+  "desc": "橙红配天蓝，墙纸上留下陶釉的明快。"
+ },
+ {
+  "item_id": 1030010,
+  "max_count": 9999,
+  "name": "金框墙纸",
+  "quality": 1,
+  "desc": "奶白墙面用细金线勾边，显得端正又雅致。"
+ },
+ {
+  "item_id": 1030011,
+  "max_count": 9999,
+  "name": "砖墙壁纸",
+  "quality": 1,
+  "desc": "深一块浅一块，墙纸也留着旧砖墙的粗纹。"
+ },
+ {
+  "item_id": 1030012,
+  "max_count": 9999,
+  "name": "甜心壁纸",
+  "quality": 1,
+  "desc": "粉色开会啦，满墙都是草莓的颜色。"
+ },
+ {
+  "item_id": 1030013,
+  "max_count": 9999,
+  "name": "菱纹墙纸",
+  "quality": 1,
+  "desc": "奶白底上印着浅菱纹，简约又美丽。"
+ },
+ {
+  "item_id": 1030014,
+  "max_count": 9999,
+  "name": "晴空墙纸",
+  "quality": 1,
+  "desc": "几朵白云印在墙上，屋里也留得住一整片晴天。"
+ },
+ {
+  "item_id": 1030015,
+  "max_count": 9999,
+  "name": "奶油风墙纸",
+  "quality": 1,
+  "desc": "简简单单的墙纸，让整面墙都变得整齐。"
+ },
+ {
+  "item_id": 1030017,
+  "max_count": 9999,
+  "name": "卷草墙纸",
+  "quality": 1,
+  "desc": "卷草纹一枝牵一枝，满墙都有了草木的生气。"
+ },
+ {
+  "item_id": 1030018,
+  "max_count": 9999,
+  "name": "麦田墙纸",
+  "quality": 1,
+  "desc": "麦子金黄印上墙纸，满墙都是丰收的颜色。"
+ },
+ {
+  "item_id": 1030016,
+  "max_count": 9999,
+  "name": "霞光墙纸",
+  "quality": 1,
+  "desc": "取一抹霞光晕在墙上，留住晚霞最美的时候。"
+ },
+ {
+  "item_id": 1030019,
+  "max_count": 9999,
+  "name": "丁香墙纸",
+  "quality": 1,
+  "desc": "丁香开在墙纸上，铺出了满墙春色。"
+ },
+ {
+  "item_id": 990101,
+  "max_count": 4,
+  "name": "米多多",
+  "use_type": 1,
+  "quality": 2,
+  "desc": "饭团星来的小吃货，最爱美食和餐厅的装修。"
+ },
+ {
+  "item_id": 990102,
+  "max_count": 100,
+  "name": "米多多",
+  "use_type": 1,
+  "quality": 2,
+  "desc": "饭团星来的小吃货，最爱美食和餐厅的装修。"
+ },
+ {
+  "item_id": 990103,
+  "name": "萌新大胃王",
+  "use_type": 2,
+  "use_param": [
+   {
+    "type": "Buffer",
+    "data": [
+     0
+    ]
+   }
+  ],
+  "icon": "common/texture/ct-item-foodie-normal",
+  "quality": 3,
+  "desc": "一次吃下大量菜品，为餐厅赚取金币和经验。"
+ },
+ {
+  "item_id": 1060001,
+  "max_count": 9999,
+  "name": "绿植",
+  "quality": 1,
+  "desc": "宽宽的叶子，让墙角多了一点绿。"
+ },
+ {
+  "item_id": 1060002,
+  "max_count": 9999,
+  "name": "极简立灯",
+  "quality": 1,
+  "desc": "白色灯罩配三脚木架，照亮桌边。"
+ },
+ {
+  "item_id": 6001,
+  "max_count": 99,
+  "name": "商业化猫A道具",
+  "use_type": 3,
+  "auto_use": 1,
+  "use_param": [
+   {
+    "type": "Buffer",
+    "data": [
+     1
+    ]
+   }
+  ]
+ },
+ {
+  "item_id": 6002,
+  "max_count": 99,
+  "name": "商业化猫B道具",
+  "use_type": 3,
+  "auto_use": 1,
+  "use_param": [
+   {
+    "type": "Buffer",
+    "data": [
+     2
+    ]
+   }
+  ]
+ },
+ {
+  "item_id": 6003,
+  "max_count": 99,
+  "name": "小橘猫",
+  "use_type": 3,
+  "auto_use": 1,
+  "use_param": [
+   {
+    "type": "Buffer",
+    "data": [
+     3
+    ]
+   }
+  ],
+  "icon": "pet/1/icon/icon",
+  "desc": "吃老板的饭，也要保护老板的店~"
+ },
+ {
+  "item_id": 6004,
+  "max_count": 99,
+  "name": "备用猫道具",
+  "use_type": 3,
+  "auto_use": 1,
+  "use_param": [
+   {
+    "type": "Buffer",
+    "data": [
+     4
+    ]
+   }
+  ]
+ },
+ {
+  "item_id": 990104,
+  "name": "精英大胃王",
+  "use_type": 2,
+  "use_param": [
+   {
+    "type": "Buffer",
+    "data": [
+     1
+    ]
+   }
+  ],
+  "icon": "common/texture/ct-item-foodie-rare",
+  "quality": 4,
+  "desc": "一次吃下巨量菜品，为餐厅赚取金币和经验。"
+ },
+ {
+  "item_id": 990105,
+  "name": "王牌大胃王",
+  "use_type": 2,
+  "use_param": [
+   {
+    "type": "Buffer",
+    "data": [
+     2
+    ]
+   }
+  ],
+  "icon": "common/texture/ct-item-foodie-treasure",
+  "quality": 5,
+  "desc": "一次吃下海量菜品，为餐厅赚取金币和经验。"
+ },
+ {
+  "item_id": 1060003,
+  "max_count": 9999,
+  "name": "木制餐柜",
+  "quality": 1,
+  "desc": "收纳碗筷的双门餐柜，美观又实用。"
+ },
+ {
+  "item_id": 1060004,
+  "max_count": 9999,
+  "name": "咖啡餐牌",
+  "quality": 1,
+  "desc": "画着一杯热咖啡的木框黑板。"
+ },
+ {
+  "item_id": 1050001,
+  "max_count": 9999,
+  "name": "麦香锅铲挂钩",
+  "quality": 1,
+  "desc": "可以收纳锅铲的挂钩。"
+ },
+ {
+  "item_id": 1050002,
+  "max_count": 9999,
+  "name": "麦穗画",
+  "quality": 1,
+  "desc": "画着一支麦穗的装饰画。"
+ },
+ {
+  "item_id": 1010003,
+  "max_count": 9999,
+  "name": "花信桌椅",
+  "quality": 1,
+  "desc": "浅蓝色的素雅桌椅，为餐厅增添几分轻甜。"
+ },
+ {
+  "item_id": 1060009,
+  "max_count": 9999,
+  "name": "阔叶盆栽",
+  "quality": 1,
+  "desc": "有着宽阔叶片的盆栽，圆盆里聚着深浅不一的绿。"
+ },
+ {
+  "item_id": 1060010,
+  "max_count": 9999,
+  "name": "雨伞架",
+  "quality": 1,
+  "desc": "深蓝伞和奶白伞挨在一起，静静等待着雨天。"
+ },
+ {
+  "item_id": 1060011,
+  "max_count": 9999,
+  "name": "甜品展示柜",
+  "quality": 1,
+  "desc": "金黄可颂配粉色蛋糕，隔着玻璃也让人嘴馋。"
+ },
+ {
+  "item_id": 1060012,
+  "max_count": 9999,
+  "name": "花盘餐盘架",
+  "quality": 1,
+  "desc": "白盘收得齐齐整整，黄色小花是最醒目的点缀。"
+ },
+ {
+  "item_id": 1080003,
+  "max_count": 1,
+  "name": "甜蜜学艺台",
+  "quality": 1,
+  "desc": "马卡龙搭配曲奇，餐厅的甜蜜从这里诞生。"
+ },
+ {
+  "item_id": 1050005,
+  "max_count": 9999,
+  "name": "花朵挂画",
+  "quality": 1,
+  "desc": "简单清新的挂画组，有时候极简就是最好的。"
+ },
+ {
+  "item_id": 1050006,
+  "max_count": 9999,
+  "name": "奶油小窗",
+  "quality": 1,
+  "desc": "珍珠搭配奶油风窗帘，连吹来的风都带着香甜。"
+ },
+ {
+  "item_id": 1010002,
+  "max_count": 9999,
+  "name": "豆绿桌椅",
+  "quality": 1,
+  "desc": "豆绿色的桌椅，捎来春日的气息。"
+ },
+ {
+  "item_id": 1060005,
+  "max_count": 9999,
+  "name": "橡木茶柜",
+  "quality": 1,
+  "desc": "一柜白瓷以暖木作底，清雅就在这一深一浅之间。"
+ },
+ {
+  "item_id": 1060006,
+  "max_count": 9999,
+  "name": "春日花圃",
+  "quality": 1,
+  "desc": "白花安静，粉花俏丽，一只木箱里也有春天的热闹。"
+ },
+ {
+  "item_id": 1060007,
+  "max_count": 9999,
+  "name": "花瓶脚凳",
+  "quality": 1,
+  "desc": "放着花瓶的脚凳，增添大自然的清新。"
+ },
+ {
+  "item_id": 1060008,
+  "max_count": 9999,
+  "name": "深蓝落地灯",
+  "quality": 1,
+  "desc": "简单利落的深蓝落地灯，照亮整间餐厅。"
+ },
+ {
+  "item_id": 1080002,
+  "max_count": 1,
+  "name": "绿意学艺台",
+  "quality": 1,
+  "desc": "料理机和面团已经备好，随时等候开工。"
+ },
+ {
+  "item_id": 1050003,
+  "max_count": 9999,
+  "name": "垂吊绿植",
+  "quality": 1,
+  "desc": "藤叶一根根垂下，慵懒又随性。"
+ },
+ {
+  "item_id": 1050004,
+  "max_count": 9999,
+  "name": "春日之窗",
+  "quality": 1,
+  "desc": "挂着奶油色窗帘的小窗，窗边的春色格外明快。"
+ },
+ {
+  "item_id": 1010004,
+  "max_count": 9999,
+  "name": "拼接桌椅",
+  "quality": 1,
+  "desc": "拼接风格的桌椅，是小熊的独特品味。"
+ },
+ {
+  "item_id": 1060013,
+  "max_count": 9999,
+  "name": "绿蕨盆栽",
+  "quality": 1,
+  "desc": "长势喜人的绿蕨盆栽，要数清楚有多少片叶子可不容易。"
+ },
+ {
+  "item_id": 1060014,
+  "max_count": 9999,
+  "name": "面包推车",
+  "quality": 1,
+  "desc": "吼吼吼，面包来喽！"
+ },
+ {
+  "item_id": 1060015,
+  "max_count": 9999,
+  "name": "熊熊面包柜",
+  "quality": 1,
+  "desc": "吃长面包还是圆面包？这是一个问题。"
+ },
+ {
+  "item_id": 1080004,
+  "max_count": 1,
+  "name": "蜂蜜学艺台",
+  "quality": 1,
+  "desc": "想尝尝小熊的手艺吗？这里多得是。"
+ },
+ {
+  "item_id": 1050007,
+  "max_count": 9999,
+  "name": "玻璃花窗",
+  "quality": 1,
+  "desc": "碎玻璃拼出美丽的颜色，粉一点，蓝一点，黄一点。"
+ },
+ {
+  "item_id": 1050008,
+  "max_count": 9999,
+  "name": "花朵壁灯",
+  "quality": 1,
+  "desc": "倒垂的花朵，肚子里藏着温暖的光。"
+ },
+ {
+  "item_id": 1010005,
+  "max_count": 9999,
+  "name": "红木桌椅",
+  "quality": 1,
+  "desc": "红木桌椅四平八稳，做菜也要稳稳当当。"
+ },
+ {
+  "item_id": 1060016,
+  "max_count": 9999,
+  "name": "琴叶榕",
+  "quality": 1,
+  "desc": "聚财的圆叶盆栽，财从四面八方来。"
+ },
+ {
+  "item_id": 1060017,
+  "max_count": 9999,
+  "name": "红灯书案",
+  "quality": 1,
+  "desc": "三更灯火五更鸡，正是读书好时候。"
+ },
+ {
+  "item_id": 1060018,
+  "max_count": 9999,
+  "name": "三头烛台",
+  "quality": 1,
+  "desc": "烛火亮堂堂的，咱这小馆办事也敞亮。"
+ },
+ {
+  "item_id": 1060019,
+  "max_count": 9999,
+  "name": "调味摊棚",
+  "quality": 1,
+  "desc": "酸甜苦辣咸，小摊子上全都有。"
+ },
+ {
+  "item_id": 1080005,
+  "max_count": 1,
+  "name": "川香学艺台",
+  "quality": 1,
+  "desc": "地道川香味，都在这口锅里了。"
+ },
+ {
+  "item_id": 1050009,
+  "max_count": 9999,
+  "name": "寿纹窗",
+  "quality": 1,
+  "desc": "方窗里刻着圆寿纹，图的是日子长长久久。"
+ },
+ {
+  "item_id": 1050010,
+  "max_count": 9999,
+  "name": "脸谱折扇",
+  "quality": 1,
+  "desc": "画着脸谱的折扇，神气十足。"
+ },
+ {
+  "item_id": 1010006,
+  "max_count": 9999,
+  "name": "冰室桌椅",
+  "quality": 1,
+  "desc": "样式简单的冰室桌椅，但绝对正宗。"
+ },
+ {
+  "item_id": 1060020,
+  "max_count": 9999,
+  "name": "瓷砖花箱",
+  "quality": 1,
+  "desc": "开在瓷砖箱子里的一方春天。"
+ },
+ {
+  "item_id": 1060021,
+  "max_count": 9999,
+  "name": "烧味展示柜",
+  "quality": 1,
+  "desc": "隔着玻璃也能看清，这烧鸭很靓哦~"
+ },
+ {
+  "item_id": 1060022,
+  "max_count": 9999,
+  "name": "茶点餐牌",
+  "quality": 1,
+  "desc": "蛋挞配热茶，下午茶的完美选择。"
+ },
+ {
+  "item_id": 1060023,
+  "max_count": 9999,
+  "name": "茶饮台",
+  "quality": 1,
+  "desc": "来一杯凉茶，清热醒脑。"
+ },
+ {
+  "item_id": 1080006,
+  "max_count": 1,
+  "name": "冰室学艺台",
+  "quality": 1,
+  "desc": "挞心甜香，挞皮酥脆，这里烤出的蛋挞第一好吃。"
+ },
+ {
+  "item_id": 1050011,
+  "max_count": 9999,
+  "name": "烧鹅灯牌",
+  "quality": 1,
+  "desc": "想吃烧味，认准这只大鹅就行。"
+ },
+ {
+  "item_id": 1050012,
+  "max_count": 9999,
+  "name": "百叶窗",
+  "quality": 1,
+  "desc": "敞开的百叶窗，正好让阳光落进来。"
+ },
+ {
+  "item_id": 1010007,
+  "max_count": 9999,
+  "name": "乌木桌椅",
+  "quality": 1,
+  "desc": "纹理细腻的乌木桌椅，以待知味之客。"
+ },
+ {
+  "item_id": 1060024,
+  "max_count": 9999,
+  "name": "方灯",
+  "quality": 1,
+  "desc": "造型古朴的方灯，照亮餐厅一隅。"
+ },
+ {
+  "item_id": 1060025,
+  "max_count": 9999,
+  "name": "荷花水槽",
+  "quality": 1,
+  "desc": "莲叶何田田，数茎粉荷立水中。"
+ },
+ {
+  "item_id": 1060026,
+  "max_count": 9999,
+  "name": "白梅花几",
+  "quality": 1,
+  "desc": "疏影横斜，数朵白梅先报春。"
+ },
+ {
+  "item_id": 1060027,
+  "max_count": 9999,
+  "name": "梧桐盆景",
+  "quality": 1,
+  "desc": "栽下梧桐引凤凰，颇有吉祥寓意的盆栽。"
+ },
+ {
+  "item_id": 1080007,
+  "max_count": 1,
+  "name": "青黛学艺台",
+  "quality": 1,
+  "desc": "水乡的清淡口味，皆在此间。"
+ },
+ {
+  "item_id": 1050013,
+  "max_count": 9999,
+  "name": "山水木窗",
+  "quality": 1,
+  "desc": "远山含黛，浓淡数重，一窗尽收。"
+ },
+ {
+  "item_id": 1050014,
+  "max_count": 9999,
+  "name": "荷花扇",
+  "quality": 1,
+  "desc": "荷花数朵入扇来，便知江南夏日长。"
+ },
+ {
+  "item_id": 1010008,
+  "max_count": 9999,
+  "name": "粗木桌椅",
+  "quality": 1,
+  "desc": "粗犷的木制桌椅，木头上还留着树的年轮。"
+ },
+ {
+  "item_id": 1060028,
+  "max_count": 9999,
+  "name": "算盘柜",
+  "quality": 1,
+  "desc": "算盘珠一颗一颗，小馆的账一笔一笔。"
+ },
+ {
+  "item_id": 1060029,
+  "max_count": 9999,
+  "name": "茶柜",
+  "quality": 1,
+  "desc": "放着茶罐的红木柜子，想喝热茶都靠它。"
+ },
+ {
+  "item_id": 1060030,
+  "max_count": 9999,
+  "name": "麦穗摆件",
+  "quality": 1,
+  "desc": "一束沉甸甸的麦穗，是年年丰收的好兆头。"
+ },
+ {
+  "item_id": 1060031,
+  "max_count": 9999,
+  "name": "调料台",
+  "quality": 1,
+  "desc": "各式调料应有尽有，想吃什么味都能自己调。"
+ },
+ {
+  "item_id": 1080008,
+  "max_count": 1,
+  "name": "红砖学艺台",
+  "quality": 1,
+  "desc": "柴火灶的味道，在这里都能尝得到。"
+ },
+ {
+  "item_id": 1050015,
+  "max_count": 9999,
+  "name": "红灯笼",
+  "quality": 1,
+  "desc": "亮堂堂的红灯笼，热闹又喜庆。"
+ },
+ {
+  "item_id": 1050016,
+  "max_count": 9999,
+  "name": "作物挂件",
+  "quality": 1,
+  "desc": "红辣椒，黄玉米，挂在一起好过冬。"
+ },
+ {
+  "item_id": 1010009,
+  "max_count": 9999,
+  "name": "铁艺桌椅",
+  "quality": 1,
+  "desc": "带有铁艺装饰的桌椅，有着独特的风情。"
+ },
+ {
+  "item_id": 1060032,
+  "max_count": 9999,
+  "name": "彩陶盆栽",
+  "quality": 1,
+  "desc": "彩陶盆的颜色热闹，盆里的绿植也长得正好。"
+ },
+ {
+  "item_id": 1060033,
+  "max_count": 9999,
+  "name": "陶罐木柜",
+  "quality": 1,
+  "desc": "一个木柜归拢了坛坛罐罐，东西再多也不怕。"
+ },
+ {
+  "item_id": 1060034,
+  "max_count": 9999,
+  "name": "石槽花箱",
+  "quality": 1,
+  "desc": "厚实的石槽托着花叶，让它们能安心生长。"
+ },
+ {
+  "item_id": 1060035,
+  "max_count": 9999,
+  "name": "陶器拱龛",
+  "quality": 1,
+  "desc": "陶器摆得整齐，讲述着沙州的岁月。"
+ },
+ {
+  "item_id": 1080009,
+  "max_count": 1,
+  "name": "沙洲学艺台",
+  "quality": 1,
+  "desc": "满满麦香的面食，是沙州的独特味道。"
+ },
+ {
+  "item_id": 1050017,
+  "max_count": 9999,
+  "name": "几何挂毯",
+  "quality": 1,
+  "desc": "一针一线织出来的手工挂毯，柔软厚实。"
+ },
+ {
+  "item_id": 1050018,
+  "max_count": 9999,
+  "name": "沙洲墙饰",
+  "quality": 1,
+  "desc": "河流穿过山丘，在这里留下沙州景色。"
+ },
+ {
+  "item_id": 1010010,
+  "max_count": 9999,
+  "name": "香槟桌椅",
+  "quality": 1,
+  "desc": "香槟色玻璃装饰的桌椅，尽显餐厅品味。"
+ },
+ {
+  "item_id": 1060036,
+  "max_count": 9999,
+  "name": "壁炉",
+  "quality": 1,
+  "desc": "炉膛里的火光映着红砖，让一切都变得温暖。"
+ },
+ {
+  "item_id": 1060037,
+  "max_count": 9999,
+  "name": "咖啡台",
+  "quality": 1,
+  "desc": "深色台面圆角平滑，来一杯咖啡提神醒脑。"
+ },
+ {
+  "item_id": 1060038,
+  "max_count": 9999,
+  "name": "芭蕉叶盆栽",
+  "quality": 1,
+  "desc": "叶面浓绿，长势喜人，挺拔又大方。"
+ },
+ {
+  "item_id": 1060039,
+  "max_count": 9999,
+  "name": "红酒柜",
+  "quality": 1,
+  "desc": "要不要来一瓶红酒，有82年的哦~"
+ },
+ {
+  "item_id": 1080010,
+  "max_count": 1,
+  "name": "晚宴学艺台",
+  "quality": 1,
+  "desc": "牛排外层煎得焦香，晚宴上这道菜必不可少。"
+ },
+ {
+  "item_id": 1050019,
+  "max_count": 9999,
+  "name": "红酒壁挂",
+  "quality": 1,
+  "desc": "酒瓶在上，酒杯倒挂，正好全部收纳。"
+ },
+ {
+  "item_id": 1050020,
+  "max_count": 9999,
+  "name": "卷帘窗",
+  "quality": 1,
+  "desc": "窗明几净的卷帘窗，从中能窥见庭院的景色。"
+ },
+ {
+  "item_id": 1010011,
+  "max_count": 9999,
+  "name": "铁架桌椅",
+  "quality": 1,
+  "desc": "细铁架配木板的桌椅，轻巧又大方。"
+ },
+ {
+  "item_id": 1060040,
+  "max_count": 9999,
+  "name": "饮料冷柜",
+  "quality": 1,
+  "desc": "柜里的饮料冰得透凉，配烧烤解腻刚刚好。"
+ },
+ {
+  "item_id": 1060041,
+  "max_count": 9999,
+  "name": "饮料箱",
+  "quality": 1,
+  "desc": "饮料一箱接一箱往上摞，排挡最离不开这个。"
+ },
+ {
+  "item_id": 1060042,
+  "max_count": 9999,
+  "name": "砖砌花槽",
+  "quality": 1,
+  "desc": "绿叶沿着红砖槽伸展开，在阳光下伸个懒腰。"
+ },
+ {
+  "item_id": 1060043,
+  "max_count": 9999,
+  "name": "食材冷柜",
+  "quality": 1,
+  "desc": "肉和菜分盘冷藏，食材是看得见的新鲜。"
+ },
+ {
+  "item_id": 1080011,
+  "max_count": 1,
+  "name": "排挡学艺台",
+  "quality": 1,
+  "desc": "烤串烤得滋滋作响，最好的味道就在这里。"
+ },
+ {
+  "item_id": 1050021,
+  "max_count": 9999,
+  "name": "烤串灯牌",
+  "quality": 1,
+  "desc": "画着烤串图案的灯牌，把餐厅的特色展示出来。"
+ },
+ {
+  "item_id": 1050022,
+  "max_count": 9999,
+  "name": "花景之窗",
+  "quality": 1,
+  "desc": "高窗里露出一树粉花，窗格之间都是春色。"
+ },
+ {
+  "item_id": 1010012,
+  "max_count": 9999,
+  "name": "蛋糕桌椅",
+  "quality": 1,
+  "desc": "蛋糕造型的桌椅，用它吃饭心情都好了起来。"
+ },
+ {
+  "item_id": 1060044,
+  "max_count": 9999,
+  "name": "冰淇淋机",
+  "quality": 1,
+  "desc": "冰冰凉凉的奶油配上蛋筒，没人不爱冰淇淋。"
+ },
+ {
+  "item_id": 1060045,
+  "max_count": 9999,
+  "name": "甜点黑板",
+  "quality": 1,
+  "desc": "粉色配黄色，猜猜冰淇淋是哪两种口味？"
+ },
+ {
+  "item_id": 1060046,
+  "max_count": 9999,
+  "name": "奶油立柱",
+  "quality": 1,
+  "desc": "奶白立柱两头都系着粉缎带，小小的结打得挺讲究。"
+ },
+ {
+  "item_id": 1060047,
+  "max_count": 9999,
+  "name": "甜品餐车",
+  "quality": 1,
+  "desc": "叮叮叮，下午茶的时间到啦~"
+ },
+ {
+  "item_id": 1080012,
+  "max_count": 1,
+  "name": "草莓学艺台",
+  "quality": 1,
+  "desc": "做甜点也有大学问，甜度和火候都要精准把握。"
+ },
+ {
+  "item_id": 1050023,
+  "max_count": 9999,
+  "name": "奶泡壁灯",
+  "quality": 1,
+  "desc": "灯光透过奶白灯罩，晕开一小圈暖黄。"
+ },
+ {
+  "item_id": 1050024,
+  "max_count": 9999,
+  "name": "草莓窗",
+  "quality": 1,
+  "desc": "戴着薄荷绿蝴蝶结的草莓小窗，格外俏丽。"
+ },
+ {
+  "item_id": 1010013,
+  "max_count": 9999,
+  "name": "皇冠桌椅",
+  "quality": 1,
+  "desc": "有着精致装饰的桌椅，优雅又美丽。"
+ },
+ {
+  "item_id": 1060048,
+  "max_count": 9999,
+  "name": "冰桶酒架",
+  "quality": 1,
+  "desc": "冰块配酒架，保持香槟最佳风味的秘密。"
+ },
+ {
+  "item_id": 1060049,
+  "max_count": 9999,
+  "name": "大理石置物架",
+  "quality": 1,
+  "desc": "细金架托着大理石，随手取用的小物就放在这儿。"
+ },
+ {
+  "item_id": 1060050,
+  "max_count": 9999,
+  "name": "甜品展示台",
+  "quality": 1,
+  "desc": "奶油蛋糕配上马卡龙，给美食留个甜甜的收尾。"
+ },
+ {
+  "item_id": 1060051,
+  "max_count": 9999,
+  "name": "青花盆栽",
+  "quality": 1,
+  "desc": "瓷盆盛着一丛绿，瓷色温润，叶子也长得饱满。"
+ },
+ {
+  "item_id": 1080013,
+  "max_count": 1,
+  "name": "云石学艺台",
+  "quality": 1,
+  "desc": "火腿有咸味，奶酪有奶香，这里的搭配最讲究。"
+ },
+ {
+  "item_id": 1050025,
+  "max_count": 9999,
+  "name": "玻璃方灯",
+  "quality": 1,
+  "desc": "灯光透过浅蓝玻璃，在墙边留下一小片柔光。"
+ },
+ {
+  "item_id": 1050026,
+  "max_count": 9999,
+  "name": "鸢尾花窗",
+  "quality": 1,
+  "desc": "阳光透过花窗，鸢尾花绽放。"
+ },
+ {
+  "item_id": 1010014,
+  "max_count": 9999,
+  "name": "海岸桌椅",
+  "quality": 1,
+  "desc": "海蓝色的简单桌椅，简单但不简易。"
+ },
+ {
+  "item_id": 1060052,
+  "max_count": 9999,
+  "name": "海浪收银台",
+  "quality": 1,
+  "desc": "几朵浪花卷在台前，蓝白配色淡雅又清新。"
+ },
+ {
+  "item_id": 1060053,
+  "max_count": 9999,
+  "name": "棕榈盆栽",
+  "quality": 1,
+  "desc": "棕榈的叶子向四面伸展，长得很自在。"
+ },
+ {
+  "item_id": 1080014,
+  "max_count": 1,
+  "name": "海风学艺台",
+  "quality": 1,
+  "desc": "海的味道留在果茶中，一口清凉解渴。"
+ },
+ {
+  "item_id": 1050027,
+  "max_count": 9999,
+  "name": "海风拱窗",
+  "quality": 1,
+  "desc": "奶白窗框弯出个拱顶，透进来的光也落得柔和。"
+ },
+ {
+  "item_id": 1050028,
+  "max_count": 9999,
+  "name": "蓝色船灯",
+  "quality": 1,
+  "desc": "铜架护着蓝玻璃，透出暖色的灯光。"
+ },
+ {
+  "item_id": 1010015,
+  "max_count": 9999,
+  "name": "芝士桌椅",
+  "quality": 1,
+  "desc": "这套桌椅的颜色，取自刚切开的奶酪。"
+ },
+ {
+  "item_id": 1060054,
+  "max_count": 9999,
+  "name": "条纹花箱",
+  "quality": 1,
+  "desc": "花箱里的绿叶长得旺盛，尽情舒展自己的枝叶。"
+ },
+ {
+  "item_id": 1060055,
+  "max_count": 9999,
+  "name": "居家落地灯",
+  "quality": 1,
+  "desc": "光隔着布灯罩透出来，和家里的灯一样柔和。"
+ },
+ {
+  "item_id": 1060056,
+  "max_count": 9999,
+  "name": "披萨打包台",
+  "quality": 1,
+  "desc": "纸盒盖上了，披萨的香味还会从盒缝里钻出来。"
+ },
+ {
+  "item_id": 1060057,
+  "max_count": 9999,
+  "name": "披萨烤炉",
+  "quality": 1,
+  "desc": "柴火烤出的饼边鼓鼓的，咬开还有一点焦香。"
+ },
+ {
+  "item_id": 1080015,
+  "max_count": 1,
+  "name": "红酱学艺台",
+  "quality": 1,
+  "desc": "正宗披萨要怎么做？连酱汁都是讲究。"
+ },
+ {
+  "item_id": 1050029,
+  "max_count": 9999,
+  "name": "拱形木窗",
+  "quality": 1,
+  "desc": "日光从拱窗照进来，把木头窗沿晒得暖乎乎的。"
+ },
+ {
+  "item_id": 1050030,
+  "max_count": 9999,
+  "name": "银杏挂画",
+  "quality": 1,
+  "desc": "一枝银杏才染金，扇面里已经有了满纸秋色。"
+ },
+ {
+  "item_id": 1050031,
+  "max_count": 9999,
+  "name": "黄铜壁灯",
+  "quality": 1,
+  "desc": "灯光照在黄铜上，泛起一层温润的蜜色。"
+ },
+ {
+  "item_id": 1010017,
+  "max_count": 9999,
+  "name": "织锦桌椅",
+  "quality": 1,
+  "desc": "红锦包裹的桌椅，自有开筵的气派。"
+ },
+ {
+  "item_id": 1060061,
+  "max_count": 9999,
+  "name": "古筝",
+  "quality": 1,
+  "desc": "筝声清亮，慢时如流水，急时如雨打芭蕉。"
+ },
+ {
+  "item_id": 1060062,
+  "max_count": 9999,
+  "name": "竹纹灯笼",
+  "quality": 1,
+  "desc": "灯纱透亮，几笔疏竹便有了月下的清幽。"
+ },
+ {
+  "item_id": 1060063,
+  "max_count": 9999,
+  "name": "松柏花几",
+  "quality": 1,
+  "desc": "松枝盘曲，一方小几便托起了山间的苍翠。"
+ },
+ {
+  "item_id": 1060064,
+  "max_count": 9999,
+  "name": "食盒木柜",
+  "quality": 1,
+  "desc": "一层食盒盛一味，自成一席小宴。"
+ },
+ {
+  "item_id": 1080017,
+  "max_count": 1,
+  "name": "宫廷学艺台",
+  "quality": 1,
+  "desc": "烤鸭一片片切开，独特的美味都在这里。"
+ },
+ {
+  "item_id": 1050034,
+  "max_count": 9999,
+  "name": "团圆窗",
+  "quality": 1,
+  "desc": "木棂四面合拢，圆圆一扇窗，正应了团圆二字。"
+ },
+ {
+  "item_id": 1010018,
+  "max_count": 9999,
+  "name": "格纹桌椅",
+  "quality": 1,
+  "desc": "晴空蓝的木桌椅，带来轻松好心情。"
+ },
+ {
+  "item_id": 1040036,
+  "max_count": 9999,
+  "name": "谷仓地砖",
+  "quality": 1,
+  "desc": "陶土在窑里烧成了橘褐，铺在地上就是谷仓的颜色。"
+ },
+ {
+  "item_id": 1060065,
+  "max_count": 9999,
+  "name": "番茄炖汤厨房·三苹果南瓜双格柜",
+  "quality": 1,
+  "desc": "木柜里放着苹果和南瓜，满满的秋收味道。"
+ },
+ {
+  "item_id": 1060066,
+  "max_count": 9999,
+  "name": "蔬果推车",
+  "quality": 1,
+  "desc": "番茄带蒂，胡萝卜带缨，菜园的新鲜全在这车上。"
+ },
+ {
+  "item_id": 1060067,
+  "max_count": 9999,
+  "name": "钟表形碗柜",
+  "quality": 1,
+  "desc": "钟表形状的碗柜，摆着叶纹的碗碟。"
+ },
+ {
+  "item_id": 1080018,
+  "max_count": 1,
+  "name": "乡村学艺台",
+  "quality": 1,
+  "desc": "炖菜锅咕嘟咕嘟，田园的独特风味都在锅中。"
+ },
+ {
+  "item_id": 1050035,
+  "max_count": 9999,
+  "name": "倒吊花束",
+  "quality": 1,
+  "desc": "倒挂的花束永不凋零，开成一束永恒的春天。"
+ },
+ {
+  "item_id": 1050036,
+  "max_count": 9999,
+  "name": "原野之窗",
+  "quality": 1,
+  "desc": "小窗裁下一角原野，绿草里开着小白花。"
+ },
+ {
+  "item_id": 1010016,
+  "max_count": 9999,
+  "name": "藤编桌椅",
+  "quality": 1,
+  "desc": "藤编餐桌配着软垫餐椅，透着老手艺的仔细。"
+ },
+ {
+  "item_id": 1040032,
+  "max_count": 9999,
+  "name": "圆点地砖",
+  "quality": 1,
+  "desc": "圆点装饰的地砖，连脚下也有一份圆满。"
+ },
+ {
+  "item_id": 1060058,
+  "max_count": 9999,
+  "name": "桂花盆栽",
+  "quality": 1,
+  "desc": "桂香起来了，秋天就有了甜味。"
+ },
+ {
+  "item_id": 1060059,
+  "max_count": 9999,
+  "name": "糖罐置物架",
+  "quality": 1,
+  "desc": "摆放着各种材料的置物架，罐子里都是甜甜的味道。"
+ },
+ {
+  "item_id": 1060060,
+  "max_count": 9999,
+  "name": "花瓶迎宾台",
+  "quality": 1,
+  "desc": "这位贵客，里面请——"
+ },
+ {
+  "item_id": 1080016,
+  "max_count": 1,
+  "name": "山楂学艺台",
+  "quality": 1,
+  "desc": "薄脆的糖壳配上酸甜的山楂，好滋味在这里能尝到。"
+ },
+ {
+  "item_id": 1050032,
+  "max_count": 9999,
+  "name": "壁挂灯笼",
+  "quality": 1,
+  "desc": "日头落下去，小铺的亮就交给这盏灯。"
+ },
+ {
+  "item_id": 1050033,
+  "max_count": 9999,
+  "name": "竹帘木窗",
+  "quality": 1,
+  "desc": "竹帘把日光筛成细细的几道，连时间都变得柔和。"
+ },
+ {
+  "item_id": 1010019,
+  "max_count": 9999,
+  "name": "奶油桌椅",
+  "quality": 1,
+  "desc": "奶油色的桌椅，优雅又美丽。"
+ },
+ {
+  "item_id": 1040038,
+  "max_count": 9999,
+  "name": "香芋地砖",
+  "quality": 1,
+  "desc": "香芋紫沿着砖边走，在素色地面上勾出清秀的线条。"
+ },
+ {
+  "item_id": 1060068,
+  "max_count": 9999,
+  "name": "水果置物架",
+  "quality": 1,
+  "desc": "香蕉和木瓜，两层架子盛着熟果子的甜香。"
+ },
+ {
+  "item_id": 1060069,
+  "max_count": 9999,
+  "name": "龟背竹盆栽",
+  "quality": 1,
+  "desc": "龟背竹舒开阔叶，日光从叶隙漏下，绿影也疏了几分。"
+ },
+ {
+  "item_id": 1060070,
+  "max_count": 9999,
+  "name": "少女风立柜",
+  "quality": 1,
+  "desc": "心爱的小物有了藏处，粉柜门替它们守着秘密。"
+ },
+ {
+  "item_id": 1060071,
+  "max_count": 9999,
+  "name": "果切展示台",
+  "quality": 1,
+  "desc": "摆满各式水果的展示台，鲜甜也有了自己的颜色。"
+ },
+ {
+  "item_id": 1070019,
+  "max_count": 9999,
+  "name": "布丁出餐台",
+  "quality": 1,
+  "desc": "布丁色的出餐台，可爱又实用。"
+ },
+ {
+  "item_id": 1080019,
+  "max_count": 1,
+  "name": "茶话会学艺台",
+  "quality": 1,
+  "desc": "一壶清茶里浸着鲜果，甜蜜的味道都在这里。"
+ },
+ {
+  "item_id": 1050037,
+  "max_count": 9999,
+  "name": "水果花环",
+  "quality": 1,
+  "desc": "花朵搭配桃子编成的花环，清香又美丽。"
+ },
+ {
+  "item_id": 1050038,
+  "max_count": 9999,
+  "name": "春日花窗",
+  "quality": 1,
+  "desc": "窗外的花开到了窗沿，春天在外面悄悄探头。"
+ },
+ {
+  "item_id": 1100004,
+  "max_count": 9999,
+  "name": "海浪地毯",
+  "quality": 1,
+  "desc": "蓝浪绕在毯边，中间留一片浅沙色，无比柔软。"
+ },
+ {
+  "item_id": 1100005,
+  "max_count": 9999,
+  "name": "田园地毯",
+  "quality": 1,
+  "desc": "一圈南瓜挨着野花，秋收的热闹也织进了毯子。"
+ },
+ {
+  "item_id": 1100006,
+  "max_count": 9999,
+  "name": "花团地毯",
+  "quality": 1,
+  "desc": "毯上的团花开得满，一年到头都是它的花期。"
+ },
+ {
+  "item_id": 1100007,
+  "max_count": 9999,
+  "name": "爪爪圆毯",
+  "quality": 1,
+  "desc": "花心里有枚爪印，也许是小猫从这朵花上走过。"
+ },
+ {
+  "item_id": 1060072,
+  "max_count": 9999,
+  "name": "熊熊烘培柜",
+  "quality": 1,
+  "desc": "熊熊的肚子里都是胖胖的面包。"
+ },
+ {
+  "item_id": 1060073,
+  "max_count": 9999,
+  "name": "珊瑚鱼缸",
+  "quality": 1,
+  "desc": "珊瑚边有两条小鱼，这个小小的角落就是它们的海。"
+ },
+ {
+  "item_id": 1100008,
+  "max_count": 9999,
+  "name": "绿叶花草毯",
+  "quality": 1,
+  "desc": "小白花沿着地毯围出一块空地，正好坐下来晒晒太阳。"
+ },
+ {
+  "item_id": 1100009,
+  "max_count": 9999,
+  "name": "奶油小熊半圆毯",
+  "quality": 1,
+  "desc": "圆耳朵小熊窝在金黄色的地毯中央，柔软又可爱。"
+ },
+ {
+  "item_id": 1100010,
+  "max_count": 9999,
+  "name": "暖红拼布毯",
+  "quality": 1,
+  "desc": "浅杏色褶边托着深红毯面，给深秋的浓色添了几分俏皮。"
+ },
+ {
+  "item_id": 1100011,
+  "max_count": 9999,
+  "name": "棕色古典长毯",
+  "quality": 1,
+  "desc": "浅金色的花瓣落在可可色的毯面上，自带典雅的气质。"
+ },
+ {
+  "item_id": 1100012,
+  "max_count": 9999,
+  "name": "米棕编织方毯",
+  "quality": 1,
+  "desc": "毯面上织着细格，像把燕麦的浅金和米白织进了毯面。"
+ },
+ {
+  "item_id": 1100013,
+  "max_count": 9999,
+  "name": "草莓花边毯",
+  "quality": 1,
+  "desc": "草莓点在奶油色毯面上，甜美又可爱。"
+ },
+ {
+  "item_id": 1100014,
+  "max_count": 9999,
+  "name": "蓝灰花瓣毯",
+  "quality": 1,
+  "desc": "雾蓝色的花瓣围着浅杏色毯心，清清爽爽。"
+ },
+ {
+  "item_id": 1100015,
+  "max_count": 9999,
+  "name": "红白绿拼格毯",
+  "quality": 1,
+  "desc": "红和橄榄绿拼在一起，一圈针脚给秋色收了个边。"
+ },
+ {
+  "item_id": 1,
+  "name": "金币",
+  "icon": "common/texture/T_Common#T_Common_Icon_Gold",
+  "quality": 3,
+  "desc": "餐厅的基础货币，日常经营少不了它。"
+ },
+ {
+  "item_id": 2,
+  "name": "钻石",
+  "icon": "common/texture/T_Common#T_Common_Icon_Diamond",
+  "quality": 5,
+  "desc": "闪闪发亮的珍贵货币，只有充值才能获得。"
+ },
+ {
+  "item_id": 3,
+  "name": "点券",
+  "icon": "common/texture/T_Common#T_Common_Icon_Vouchers",
+  "quality": 4,
+  "desc": "完成任务获得，可用于在商城消费。"
+ },
+ {
+  "name": "经验",
+  "icon": "common/texture/T_Common#T_Common_Icon_Exp",
+  "quality": 3,
+  "desc": "每攒一点经验，就离下一级更近一步。"
+ }
+]

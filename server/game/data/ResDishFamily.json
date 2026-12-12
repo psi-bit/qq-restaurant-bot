@@ -1,0 +1,178 @@
+[
+ {
+  "family_id": 1,
+  "name": "川湘",
+  "kind": "地域",
+  "preview_dish_ids": [
+   {
+    "type": "Buffer",
+    "data": [
+     137,
+     149,
+     6,
+     155,
+     149,
+     6,
+     156,
+     149,
+     6
+    ]
+   }
+  ],
+  "icon_path": "ui/cuisine-select/texture/T_DishSelect#T_Dish_CX"
+ },
+ {
+  "family_id": 2,
+  "name": "粤闽",
+  "kind": "地域",
+  "preview_dish_ids": [
+   {
+    "type": "Buffer",
+    "data": [
+     241,
+     156,
+     6,
+     129,
+     157,
+     6,
+     135,
+     157,
+     6
+    ]
+   }
+  ],
+  "icon_path": "ui/cuisine-select/texture/T_DishSelect#T_Dish_YM"
+ },
+ {
+  "family_id": 3,
+  "name": "江浙",
+  "kind": "地域",
+  "preview_dish_ids": [
+   {
+    "type": "Buffer",
+    "data": [
+     217,
+     164,
+     6,
+     225,
+     164,
+     6,
+     238,
+     164,
+     6
+    ]
+   }
+  ],
+  "icon_path": "ui/cuisine-select/texture/T_DishSelect#T_Dish_JZ"
+ },
+ {
+  "family_id": 4,
+  "name": "东北",
+  "kind": "地域",
+  "preview_dish_ids": [
+   {
+    "type": "Buffer",
+    "data": [
+     209,
+     172,
+     6,
+     201,
+     172,
+     6,
+     212,
+     172,
+     6
+    ]
+   }
+  ],
+  "icon_path": "ui/cuisine-select/texture/T_DishSelect#T_Dish_Dong"
+ },
+ {
+  "family_id": 5,
+  "name": "西北",
+  "kind": "地域",
+  "preview_dish_ids": [
+   {
+    "type": "Buffer",
+    "data": [
+     177,
+     180,
+     6,
+     170,
+     180,
+     6,
+     195,
+     180,
+     6
+    ]
+   }
+  ],
+  "icon_path": "ui/cuisine-select/texture/T_DishSelect#T_Dish_XB"
+ },
+ {
+  "family_id": 6,
+  "name": "西式",
+  "kind": "业态",
+  "preview_dish_ids": [
+   {
+    "type": "Buffer",
+    "data": [
+     156,
+     188,
+     6,
+     147,
+     188,
+     6,
+     184,
+     188,
+     6
+    ]
+   }
+  ],
+  "icon_path": "ui/cuisine-select/texture/T_DishSelect#T_Dish_XS"
+ },
+ {
+  "family_id": 7,
+  "name": "烧烤",
+  "kind": "业态",
+  "preview_dish_ids": [
+   {
+    "type": "Buffer",
+    "data": [
+     249,
+     195,
+     6,
+     250,
+     195,
+     6,
+     151,
+     196,
+     6
+    ]
+   }
+  ],
+  "icon_path": "ui/cuisine-select/texture/T_DishSelect#T_Dish_SK"
+ },
+ {
+  "family_id": 8,
+  "name": "甜品",
+  "kind": "业态",
+  "preview_dish_ids": [
+   {
+    "type": "Buffer",
+    "data": [
+     228,
+     203,
+     6,
+     138,
+     204,
+     6,
+     240,
+     203,
+     6
+    ]
+   }
+  ],
+  "icon_path": "ui/cuisine-select/texture/T_DishSelect#T_Dish_TP"
+ }
+]

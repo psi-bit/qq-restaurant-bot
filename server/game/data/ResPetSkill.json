@@ -1,0 +1,30 @@
+[
+ {
+  "skill_id": 1001,
+  "skill_type": 1,
+  "param_1": 5000,
+  "skill_name": "餐厅卫士",
+  "skill_desc": "有{0}的概率阻止好友蹭饭，并追回本次蹭饭金币。"
+ },
+ {
+  "skill_id": 1002,
+  "skill_type": 1,
+  "param_1": 3500,
+  "skill_name": "餐厅卫士",
+  "skill_desc": "有{0}的概率阻止好友蹭饭，并追回本次蹭饭金币。"
+ },
+ {
+  "skill_id": 1003,
+  "skill_type": 1,
+  "param_1": 1000,
+  "skill_name": "餐厅卫士",
+  "skill_desc": "有{0}的概率阻止好友蹭饭，并追回本次蹭饭金币。"
+ },
+ {
+  "skill_id": 1004,
+  "skill_type": 1,
+  "param_1": 500,
+  "skill_name": "餐厅卫士",
+  "skill_desc": "有{0}的概率阻止好友蹭饭，并追回本次蹭饭金币。"
+ }
+]

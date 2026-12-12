@@ -1,0 +1,41 @@
+[
+ {
+  "id": 1,
+  "default_level": 1,
+  "avatar_directory": "friend-list-horizontal/texture",
+  "avatar_ids": [
+   "10001",
+   "10002",
+   "10003",
+   "10004"
+  ],
+  "tabs": [
+   {
+    "id": "qqFriends",
+    "label_key": "qqFriendsTab"
+   },
+   {
+    "id": "qqAddFriends",
+    "label_key": "qqAddFriendsTab"
+   },
+   {
+    "id": "invite",
+    "label_key": "inviteTab"
+   },
+   {
+    "id": "record",
+    "label_key": "recordTab"
+   },
+   {
+    "id": "wxFriends",
+    "label_key": "wxFriendsTab"
+   },
+   {
+    "id": "wxAddFriends",
+    "label_key": "wxAddFriendsTab"
+   }
+  ],
+  "bubble_poll_interval_ms": 5000,
+  "report_cooldown_sec": 10
+ }
+]

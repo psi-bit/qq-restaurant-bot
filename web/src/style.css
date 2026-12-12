@@ -1,0 +1,93 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* QQ经典餐厅 · 设计令牌
+   方向：复古游戏厅 × 现代控制台。暖纸底 / 墨蓝字 / QQ 蓝 + 珊瑚红。 */
+:root {
+  --background: oklch(96% 0.018 85);
+  --foreground: oklch(25% 0.035 250);
+  --card: oklch(98.5% 0.008 85);
+  --card-foreground: oklch(25% 0.035 250);
+  --primary: oklch(58% 0.135 245);
+  --primary-foreground: oklch(98% 0.01 85);
+  --accent: oklch(62% 0.17 28);
+  --accent-foreground: oklch(98% 0.01 85);
+  --muted: oklch(94% 0.014 85);
+  --muted-foreground: oklch(47% 0.022 250);
+  --success: oklch(52% 0.12 150);
+  --warning: oklch(76% 0.145 78);
+  --destructive: oklch(53% 0.18 25);
+  /* 账号身份色：管理员黄 / SVIP 金 / VIP 紫 / 普通用户蓝 */
+  --role-admin: oklch(88% 0.155 95);
+  --role-svip: oklch(74% 0.135 76);
+  --role-vip: oklch(56% 0.19 300);
+  --role-user: oklch(58% 0.13 238);
+  --border: oklch(82% 0.018 82);
+  --input: oklch(82% 0.018 82);
+  --ring: oklch(58% 0.135 245);
+  --butter: oklch(90% 0.075 85);
+  --ink: oklch(25% 0.035 250);
+  --radius: 0.25rem;
+}
+
+@layer base {
+  html { font-size: 16px; }
+
+  body {
+    @apply bg-background font-sans text-foreground antialiased;
+    margin: 0;
+    min-height: 100vh;
+    font-size: 1rem;
+    line-height: 1.55;
+  }
+
+  ::selection {
+    background: var(--butter);
+    color: var(--ink);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 3px;
+  }
+
+  input::placeholder { color: oklch(63% 0.015 250); }
+}
+
+@layer utilities {
+  .font-tabular { font-variant-numeric: tabular-nums; }
+
+  .paper-grain {
+    background-image: radial-gradient(oklch(25% 0.035 250 / 0.1) 0.6px, transparent 0.6px);
+    background-size: 6px 6px;
+  }
+
+  .spotlight {
+    background: radial-gradient(
+      420px circle at var(--spot-x, 50%) var(--spot-y, 0%),
+      oklch(90% 0.075 85 / 0.42),
+      transparent 62%
+    );
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* 经验进度条：红橙黄绿青蓝紫，从左到右完整渐变，按百分比裁切 */
+.exp-gradient {
+  background-image: linear-gradient(90deg,
+    #ef4444 0%,
+    #f97316 16.6%,
+    #facc15 33.3%,
+    #22c55e 50%,
+    #06b6d4 66.6%,
+    #3b82f6 83.3%,
+    #8b5cf6 100%);
+}

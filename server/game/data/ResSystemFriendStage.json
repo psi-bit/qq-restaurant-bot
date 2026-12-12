@@ -1,0 +1,38 @@
+[
+ {
+  "stage": 1,
+  "min_level": 1,
+  "chef_count": 1,
+  "waiter_count": 1
+ },
+ {
+  "stage": 2,
+  "min_level": 18,
+  "chef_count": 2,
+  "waiter_count": 4
+ },
+ {
+  "stage": 3,
+  "min_level": 33,
+  "chef_count": 3,
+  "waiter_count": 5
+ },
+ {
+  "stage": 4,
+  "min_level": 47,
+  "chef_count": 3,
+  "waiter_count": 7
+ },
+ {
+  "stage": 5,
+  "min_level": 59,
+  "chef_count": 3,
+  "waiter_count": 8
+ },
+ {
+  "stage": 6,
+  "min_level": 71,
+  "chef_count": 3,
+  "waiter_count": 9
+ }
+]

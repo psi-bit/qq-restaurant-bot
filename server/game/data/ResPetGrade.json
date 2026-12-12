@@ -1,0 +1,26 @@
+[
+ {
+  "grade": 1,
+  "max_rate": 999
+ },
+ {
+  "grade": 2,
+  "min_rate": 1000,
+  "max_rate": 2499
+ },
+ {
+  "grade": 3,
+  "min_rate": 2500,
+  "max_rate": 4999
+ },
+ {
+  "grade": 4,
+  "min_rate": 5000,
+  "max_rate": 7499
+ },
+ {
+  "grade": 5,
+  "min_rate": 7500,
+  "max_rate": 10000
+ }
+]

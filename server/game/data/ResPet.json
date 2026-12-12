@@ -1,0 +1,97 @@
+[
+ {
+  "pet_id": 1,
+  "name": "商业化猫A",
+  "guard_rate": 5000,
+  "icon": "1/icon/icon.png",
+  "rarity": 2,
+  "feed_sound_group": 1,
+  "touch_sound_group": 2,
+  "guard_sound_group": 3,
+  "scene_scale": 0.15000000596046448,
+  "scene_offset_y": 8,
+  "initial_skills": [
+   {
+    "type": "Buffer",
+    "data": [
+     233,
+     7
+    ]
+   }
+  ],
+  "idle_sound_group": 2,
+  "hungry_sound_group": 4
+ },
+ {
+  "pet_id": 2,
+  "name": "商业化猫B",
+  "guard_rate": 3500,
+  "icon": "1/icon/icon.png",
+  "rarity": 3,
+  "feed_sound_group": 1,
+  "touch_sound_group": 2,
+  "guard_sound_group": 3,
+  "scene_scale": 0.15000000596046448,
+  "scene_offset_y": 8,
+  "initial_skills": [
+   {
+    "type": "Buffer",
+    "data": [
+     234,
+     7
+    ]
+   }
+  ],
+  "idle_sound_group": 2,
+  "hungry_sound_group": 4
+ },
+ {
+  "pet_id": 3,
+  "name": "小橘猫",
+  "guard_rate": 1000,
+  "icon": "1/icon/icon.png",
+  "rarity": 1,
+  "obtain_method": 2,
+  "feed_sound_group": 1,
+  "touch_sound_group": 2,
+  "guard_sound_group": 3,
+  "scene_scale": 0.15000000596046448,
+  "scene_offset_y": 3,
+  "enable": 1,
+  "initial_skills": [
+   {
+    "type": "Buffer",
+    "data": [
+     235,
+     7
+    ]
+   }
+  ],
+  "guard_icon": "1/icon/icon.png",
+  "idle_sound_group": 2,
+  "hungry_sound_group": 4
+ },
+ {
+  "pet_id": 4,
+  "name": "储备猫",
+  "guard_rate": 500,
+  "icon": "1/icon/icon.png",
+  "rarity": 4,
+  "feed_sound_group": 1,
+  "touch_sound_group": 2,
+  "guard_sound_group": 3,
+  "scene_scale": 0.15000000596046448,
+  "scene_offset_y": 8,
+  "initial_skills": [
+   {
+    "type": "Buffer",
+    "data": [
+     236,
+     7
+    ]
+   }
+  ],
+  "idle_sound_group": 2,
+  "hungry_sound_group": 4
+ }
+]

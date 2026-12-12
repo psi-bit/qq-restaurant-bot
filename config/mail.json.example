@@ -1,0 +1,13 @@
+{
+  "enabled": false,
+  "smtp": {
+    "host": "smtp.qq.com",
+    "port": 465,
+    "secure": true,
+    "user": "你的QQ邮箱@qq.com",
+    "pass": "QQ邮箱SMTP授权码（不是登录密码）"
+  },
+  "from": "QQ经典餐厅 <你的QQ邮箱@qq.com>",
+  "subject": "QQ经典餐厅智能助手 · 登录验证码",
+  "captchaTtlMs": 300000
+}

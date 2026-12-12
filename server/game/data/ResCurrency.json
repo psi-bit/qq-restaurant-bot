@@ -1,0 +1,14 @@
+[
+ {
+  "id": 1,
+  "icon": "common/texture/T_Common#T_Common_Icon_Gold"
+ },
+ {
+  "id": 2,
+  "icon": "common/texture/T_Common#T_Common_Icon_Diamond"
+ },
+ {
+  "id": 3,
+  "icon": "common/texture/T_Common#T_Common_Icon_Vouchers"
+ }
+]
