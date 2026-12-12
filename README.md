@@ -10,12 +10,59 @@ Node.js + Vue 3 实现的 QQ 经典餐厅辅助管理台，含菜谱、员工、
 
 ## 项目截图
 
-> 截图位置预留，待补充。
+### 工作台
 
-<!-- 将截图放入 docs/ 目录后，取消下方注释并按需增删 -->
-<!-- ![主页](docs/screenshot-home.png) -->
-<!-- ![菜谱](docs/screenshot-recipes.png) -->
-<!-- ![设置](docs/screenshot-settings.png) -->
+资源概览、运行日志与实时状态。
+
+![工作台](picture/main/1.png)
+
+### 个人中心
+
+餐厅升级、升星、成长任务与每日任务。
+
+![个人中心](picture/main/2.png)
+
+### 菜谱
+
+今日菜单、补菜操作与菜系菜谱收集进度。
+
+![菜谱](picture/main/3.png)
+
+### 员工
+
+人才市场与雇员室，可雇佣、换岗、续约。
+
+![员工](picture/main/4.png)
+
+### 宠物
+
+宠物详情、喂食、启用与守护记录。
+
+![宠物](picture/main/5.png)
+
+### 商城
+
+每日免费福利与道具购买。
+
+![商城](picture/main/6.png)
+
+### 菜品图鉴
+
+八大菜系档位奖励与菜品收集。
+
+![菜品图鉴](picture/main/7.png)
+
+### 账号管理
+
+网页账号与游戏账号的查看、切换、启动。
+
+![账号管理](picture/main/8.png)
+
+### 自动化设置
+
+总设置、经营设置、社交设置的开关与检测间隔。
+
+![自动化设置](picture/main/9.png)
 
 ## 部署方式
 
@@ -135,19 +182,19 @@ docker run -d --name qq-restaurant-bot -p 3010:3010 \
 
 ## 代码结构
 
-按 git 跟踪的手写源码统计（排除 `package-lock.json` 与 `server/game/data/Res*.json` 等导出数据），共 76 个文本文件、约 15336 行：
+按 git 跟踪的手写源码统计（排除 `package-lock.json` 与 `server/game/data/Res*.json` 等导出数据），共 76 个文本文件、约 15374 行：
 
 | 类型 | 文件数 | 行数 | 行数占比 | 用途 |
 | --- | --- | --- | --- | --- |
-| JavaScript（.js/.mjs） | 37 | 8582 | 56.0% | 后端协议、接口、调度与工具脚本 |
-| Vue 单文件组件（.vue） | 28 | 6260 | 40.8% | 前端页面与组件 |
-| Markdown | 3 | 256 | 1.7% | 说明文档 |
+| JavaScript（.js/.mjs） | 37 | 8582 | 55.8% | 后端协议、接口、调度与工具脚本 |
+| Vue 单文件组件（.vue） | 28 | 6260 | 40.7% | 前端页面与组件 |
+| Markdown | 3 | 294 | 1.9% | 说明文档 |
 | CSS | 1 | 94 | 0.6% | 全局样式 |
 | JSON 配置示例 | 3 | 82 | 0.5% | 帧模板示例、邮件配置示例 |
 | 批处理（.bat） | 3 | 48 | 0.3% | Windows 启动与开发脚本 |
 | HTML | 1 | 14 | 0.1% | 前端页面入口 |
 
-技术栈：Node.js（原生 http/https、protobuf 帧编解码）+ Vue 3 + Vite + Tailwind CSS，前端构建与启动脚本涉及少量批处理、CSS 与 Markdown。若把导出的 `Res*.json` 数据表与 `package-lock.json` 一并计入，文本文件共 96 个、59892 行，其中 JSON 占 74.5%、JavaScript 14.3%、Vue 10.5%。另有 644 个二进制资源（PNG 图标等，约 16.4 MB），仓库合计 740 个文件。
+技术栈：Node.js（原生 http/https、protobuf 帧编解码）+ Vue 3 + Vite + Tailwind CSS，前端构建与启动脚本涉及少量批处理、CSS 与 Markdown。若把导出的 `Res*.json` 数据表与 `package-lock.json` 一并计入，文本文件共 96 个、59930 行，其中 JSON 占 74.5%、JavaScript 14.3%、Vue 10.4%。另有 653 个二进制资源（PNG 图标与项目截图等，约 20.8 MB），仓库合计 749 个文件。
 
 ## 版权声明
 
