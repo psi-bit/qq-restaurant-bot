@@ -1,0 +1,4 @@
+# Windows 批处理必须用 CRLF：cmd.exe 解析纯 LF 的 .bat 会按块错位，
+# 报 "'xxx' 不是内部或外部命令"。标记为 -text 让仓库与 ZIP 下载都保留 CRLF 字节。
+*.bat -text
+*.cmd -text
