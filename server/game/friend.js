@@ -109,6 +109,7 @@ function buildFriendView(record, now = Date.now()) {
       hired: hiredUids.has(String(f.uid)),
       canSteal: act.canSteal,
       canExpose: act.canExpose,
+      canMooch: act.canMooch,
       canHire: act.canHire,
       opCount,
       // 可操作状态档位：2 = 偷师+揭发都能，1 = 只能一项，0 = 都不可

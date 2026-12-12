@@ -182,19 +182,19 @@ docker run -d --name qq-restaurant-bot -p 3010:3010 \
 
 ## 代码结构
 
-按 git 跟踪的手写源码统计（排除 `package-lock.json` 与 `server/game/data/Res*.json` 等导出数据），共 76 个文本文件、约 15374 行：
+按 git 跟踪的手写源码统计（排除 `package-lock.json` 与 `server/game/data/Res*.json` 等导出数据），共 76 个文本文件、约 15407 行：
 
 | 类型 | 文件数 | 行数 | 行数占比 | 用途 |
 | --- | --- | --- | --- | --- |
-| JavaScript（.js/.mjs） | 37 | 8582 | 55.8% | 后端协议、接口、调度与工具脚本 |
-| Vue 单文件组件（.vue） | 28 | 6260 | 40.7% | 前端页面与组件 |
+| JavaScript（.js/.mjs） | 37 | 8594 | 55.8% | 后端协议、接口、调度与工具脚本 |
+| Vue 单文件组件（.vue） | 28 | 6281 | 40.8% | 前端页面与组件 |
 | Markdown | 3 | 294 | 1.9% | 说明文档 |
 | CSS | 1 | 94 | 0.6% | 全局样式 |
 | JSON 配置示例 | 3 | 82 | 0.5% | 帧模板示例、邮件配置示例 |
 | 批处理（.bat） | 3 | 48 | 0.3% | Windows 启动与开发脚本 |
 | HTML | 1 | 14 | 0.1% | 前端页面入口 |
 
-技术栈：Node.js（原生 http/https、protobuf 帧编解码）+ Vue 3 + Vite + Tailwind CSS，前端构建与启动脚本涉及少量批处理、CSS 与 Markdown。若把导出的 `Res*.json` 数据表与 `package-lock.json` 一并计入，文本文件共 96 个、59930 行，其中 JSON 占 74.5%、JavaScript 14.3%、Vue 10.4%。另有 653 个二进制资源（PNG 图标与项目截图等，约 20.8 MB），仓库合计 749 个文件。
+技术栈：Node.js（原生 http/https、protobuf 帧编解码）+ Vue 3 + Vite + Tailwind CSS，前端构建与启动脚本涉及少量批处理、CSS 与 Markdown。若把导出的 `Res*.json` 数据表与 `package-lock.json` 一并计入，文本文件共 96 个、59963 行，其中 JSON 占 74.4%、JavaScript 14.3%、Vue 10.5%。另有 653 个二进制资源（PNG 图标与项目截图等，约 20.8 MB），仓库合计 749 个文件。
 
 ## 版权声明
 

@@ -14,7 +14,7 @@ const TICK_MS = 15000;
 const HOUR = 60;
 const DAY = 24 * HOUR;
 
-/** 12 个自动化功能：间隔一律以「分钟」为单位 */
+/** 13 个自动化功能：间隔一律以「分钟」为单位 */
 const TASKS = [
   { key: 'autoUpgradeLevel', label: '餐厅自动升级', group: 'general', defaultMinutes: 30, minMinutes: 1, maxMinutes: DAY,
     desc: '检测是否达成升级条件，达成就自动升级' },
@@ -40,6 +40,8 @@ const TASKS = [
     desc: '对按最高等级排列的第一位可偷师好友使用偷师' },
   { key: 'autoExposeFriends', label: '自动揭发好友', group: 'social', defaultMinutes: 30, minMinutes: 1, maxMinutes: DAY,
     desc: '对所有当前可揭发的好友逐个揭发' },
+  { key: 'autoMoochFriends', label: '自动蹭好友饭', group: 'social', defaultMinutes: 30, minMinutes: 1, maxMinutes: DAY,
+    desc: '对当前可蹭饭的好友中等级最高的一位使用蹭饭' },
   { key: 'autoClaimDex', label: '自动领取图鉴', group: 'social', defaultMinutes: 30, minMinutes: 1, maxMinutes: DAY,
     desc: '把每个菜系里可领取档位的奖励都领一遍' },
 ];
@@ -249,6 +251,15 @@ async function runTask(key, accountId) {
       }
       if (caught) return `已揭发${caught}位好友`;
       return rejected ? `揭发未成功，${rejected}位好友被服务端拒绝` : '当前没有可揭发的偷菜好友';
+    }
+    case 'autoMoochFriends': {
+      const view = manager.friendView(accountId);
+      const list = ((view && view.friends) || []).filter((f) => f.canMooch);
+      if (!list.length) return '没有可蹭饭的好友';
+      const top = list.slice().sort((a, b) => b.level - a.level)[0];
+      const result = await manager.mooch(top.uid, accountId);
+      if (result && result.ok) return `已蹭饭${top.name}，获得${result.coin || 0}金币`;
+      return `蹭饭${top.name}未成功（服务端原因码 ${result && result.reason != null ? result.reason : '未知'}）`;
     }
     case 'autoClaimDex': {
       const view = manager.dexView(accountId);

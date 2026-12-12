@@ -1,7 +1,7 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue';
 import {
-  Users, History, Search, RefreshCw, CircleAlert, Sparkles, Flag, ArrowUpDown,
+  Users, History, Search, RefreshCw, CircleAlert, Sparkles, Flag, ArrowUpDown, Utensils,
 } from '@lucide/vue';
 import Button from '../components/ui/Button.vue';
 import { api } from '../api';
@@ -98,6 +98,7 @@ async function post(path, body, okText) {
 
 const steal = (f) => post('/api/game/friend/steal', { uid: f.uid }, `已对「${f.name}」发起偷师`);
 const expose = (f) => post('/api/game/friend/expose', { uid: f.uid }, `已揭发「${f.name}」餐厅`);
+const mooch = (f) => post('/api/game/friend/mooch', { uid: f.uid }, `已去「${f.name}」餐厅蹭饭`).then((ok) => ok && load());
 const refreshRecords = () => post('/api/game/friends/records', {}, '访问记录已刷新').then((ok) => ok && load());
 
 function switchTab(id) {
@@ -216,6 +217,7 @@ onMounted(() => load(false));
             <span v-if="f.canExpose" class="border border-rose-500/60 px-1 py-px text-[0.5rem] text-rose-600">
               可揭发<template v-if="f.exposeLeftText">·剩{{ f.exposeLeftText }}</template>
             </span>
+            <span v-if="f.canMooch" class="border border-sky-500/60 px-1 py-px text-[0.5rem] text-sky-600">可蹭饭</span>
             <span v-if="!f.opCount" class="text-[0.5rem] text-muted-foreground/70">暂无可操作</span>
           </p>
         </div>
@@ -238,6 +240,15 @@ onMounted(() => load(false));
             @click="expose(f)"
           >
             <Flag class="h-3 w-3" :stroke-width="2" /> 揭发
+          </button>
+          <button
+            type="button"
+            class="flex items-center gap-1 border border-sky-300 bg-sky-100 px-2.5 py-1.5 text-[0.6875rem] font-semibold text-black transition-colors hover:bg-sky-200 disabled:opacity-45"
+            :disabled="!canOperate || !f.canMooch"
+            :title="f.canMooch ? '去该好友餐厅蹭饭' : '该好友当前不可蹭饭'"
+            @click="mooch(f)"
+          >
+            <Utensils class="h-3 w-3" :stroke-width="2" /> 蹭饭
           </button>
         </div>
       </div>

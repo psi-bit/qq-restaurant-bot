@@ -438,9 +438,18 @@ function selectNav(item) {
     return;
   }
   activeNav.value = item.id;
+  // 主页数据挂在 HomeView 自身（组件常驻，切页不重建），必须切回来时立刻重拉，
+  // 否则会停留在上次进入时的等级/经验/金币快照，要等 30 秒轮询或 F5 才更新
+  if (item.id === 'home') loadGame();
   if (!BUILT_PAGES.includes(item.id)) {
     emit('toast', { message: `${item.label}：功能开发中` });
   }
+}
+
+/** 子页操作成功后立刻同步主页资源快照，避免切回主页看到旧等级/金币 */
+function forwardToast(payload) {
+  if (!payload || !payload.error) loadGame();
+  emit('toast', payload);
 }
 
 function onAccountSwitched(payload) {
@@ -457,8 +466,9 @@ onMounted(() => {
   if (icon.value && icon.value.complete && icon.value.naturalWidth === 0) hideIcon();
 
   loadGame();
+  // 任意页面都持续同步资源快照，子页操作后切回主页时能立刻看到最新数据
   gameTimer = setInterval(() => {
-    if (activeNav.value === 'home') loadGame();
+    if (document.visibilityState !== 'hidden') loadGame();
   }, 30000);
 });
 
@@ -545,14 +555,14 @@ onUnmounted(() => {
         :key="accountEpoch"
         v-if="activeNav === 'cardkeys' && isAdmin"
         :account="account"
-        @toast="emit('toast', $event)"
+        @toast="forwardToast"
       />
 
       <AccountsView
         :key="accountEpoch"
         v-else-if="activeNav === 'account'"
         :account="account"
-        @toast="emit('toast', $event)"
+        @toast="forwardToast"
         @account-switched="onAccountSwitched"
       />
 
@@ -560,56 +570,56 @@ onUnmounted(() => {
         :key="accountEpoch"
         v-else-if="activeNav === 'recipes'"
         :account="account"
-        @toast="emit('toast', $event)"
+        @toast="forwardToast"
       />
 
       <StaffView
         :key="accountEpoch"
         v-else-if="activeNav === 'staff'"
         :account="account"
-        @toast="emit('toast', $event)"
+        @toast="forwardToast"
       />
 
       <PetView
         :key="accountEpoch"
         v-else-if="activeNav === 'pets'"
         :account="account"
-        @toast="emit('toast', $event)"
+        @toast="forwardToast"
       />
 
       <FriendView
         :key="accountEpoch"
         v-else-if="activeNav === 'friends'"
         :account="account"
-        @toast="emit('toast', $event)"
+        @toast="forwardToast"
       />
 
       <ShopView
         :key="accountEpoch"
         v-else-if="activeNav === 'shop'"
         :account="account"
-        @toast="emit('toast', $event)"
+        @toast="forwardToast"
       />
 
       <DexView
         :key="accountEpoch"
         v-else-if="activeNav === 'collection'"
         :account="account"
-        @toast="emit('toast', $event)"
+        @toast="forwardToast"
       />
 
       <ProfileView
         :key="accountEpoch"
         v-else-if="activeNav === 'profile'"
         :account="account"
-        @toast="emit('toast', $event)"
+        @toast="forwardToast"
       />
 
       <SettingsView
         :key="accountEpoch"
         v-else-if="activeNav === 'settings'"
         :account="account"
-        @toast="emit('toast', $event)"
+        @toast="forwardToast"
       />
 
       <motion.section
