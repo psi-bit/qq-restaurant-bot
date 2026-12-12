@@ -27,6 +27,8 @@ cp server/game/frames.example.json server/game/frames.json   # Windows 用 copy
 
 `frames.json` 是脱敏模板（登录令牌为占位符），运行时会被导入的真实凭证覆盖。账号、会话等运行时数据保存在 `data/`，首次启动自动生成；`HTTPS=1` 时还需在 `certs/` 放置 `key.pem` 与 `cert.pem`。
 
+抓包与令牌工具未随仓库分发。管理台的「导入最近抓包」依赖 `app/capture/flows.jsonl`，如需该功能请自行准备该文件；也可直接在账号管理里填写令牌。
+
 ### Windows
 
 ```bat
@@ -40,7 +42,6 @@ start.bat
 - `start.bat`：HTTPS 模式（需 `certs/` 证书），`https://localhost:3010`
 - `start-http.bat`：HTTP 开发模式，`http://localhost:3010`（密码明文传输，仅限本机）
 - `dev.bat`：Vite 前端热更新（`http://localhost:5173`），需后端已启动
-- 抓包与系统代理：`app\capture\proxy-on.bat` / `proxy-off.bat`，令牌工具见 `app/README.md`
 
 ### Linux
 
@@ -58,9 +59,6 @@ node server/index.js
 ```bash
 PORT=3010 pm2 start server/index.js --name qq-restaurant-bot
 ```
-
-抓包工具依赖 mitmproxy（Python 3）：`pip install mitmproxy` 后运行
-`mitmdump -p 8888 -s app/capture/mitm_addon.py`。
 
 ### Docker
 
@@ -97,10 +95,6 @@ web/dist
 data
 certs
 server/game/frames.json
-app/capture/flows.jsonl
-app/capture/flows.legacy.jsonl
-app/capture/mitm-console.log
-app/capture/token.txt
 .workbuddy
 ```
 
@@ -117,7 +111,7 @@ docker run -d --name qq-restaurant-bot -p 3010:3010 \
 
 ## 项目架构
 
-后端为单进程 Node.js HTTP/HTTPS 服务，同时托管前端静态产物与游戏协议会话；前端为 Vue 3 + Vite 单页应用，通过 `/api/*` 与后端通信。游戏侧使用自研 protobuf 帧经 WebSocket 与服务端交互，抓包工具负责获取登录令牌与请求帧模板。
+后端为单进程 Node.js HTTP/HTTPS 服务，同时托管前端静态产物与游戏协议会话；前端为 Vue 3 + Vite 单页应用，通过 `/api/*` 与后端通信。游戏侧使用自研 protobuf 帧经 WebSocket 与服务端交互，登录令牌与请求帧模板需自行准备。
 
 | 路径 | 基本作用 |
 | --- | --- |
@@ -135,28 +129,25 @@ docker run -d --name qq-restaurant-bot -p 3010:3010 \
 | `web/src/components/` / `api.js` | 通用 UI 组件、图表与前端请求封装 |
 | `web/dist/` | Vite 构建产物（本地生成，不入库） |
 | `picture/{caipu,pet,dex}/` | 菜谱、宠物、图鉴图标资源，由后端静态路由提供 |
-| `app/capture/` | mitmproxy 抓包插件、系统代理开关、令牌提取脚本 |
-| `app/token-app/` / `app/token-service/` | 安卓令牌助手与局域网令牌服务 |
-| `app/game-client/` / `tools/` | 帧解析辅助与图标、配置表导出工具 |
+| `tools/` | 帧解析辅助与图标、配置表导出工具 |
 | `config/` / `certs/` / `data/` | 安全与邮件配置、HTTPS 证书、运行时数据（后三者含凭据，不入库） |
 | `vite.config.mjs` / `tailwind.config.js` / `package.json` | 前端构建、样式与依赖声明 |
 
 ## 代码结构
 
-按 git 跟踪的手写源码统计（排除 `package-lock.json` 与 `server/game/data/Res*.json` 等导出数据），共 88 个文本文件、约 16140 行：
+按 git 跟踪的手写源码统计（排除 `package-lock.json` 与 `server/game/data/Res*.json` 等导出数据），共 76 个文本文件、约 15336 行：
 
 | 类型 | 文件数 | 行数 | 行数占比 | 用途 |
 | --- | --- | --- | --- | --- |
-| JavaScript（.js/.mjs） | 41 | 8872 | 54.8% | 后端协议、接口、调度与工具脚本 |
-| Vue 单文件组件（.vue） | 28 | 6260 | 38.8% | 前端页面与组件 |
-| Java | 1 | 347 | 2.1% | 安卓令牌助手 |
-| Markdown | 3 | 133 | 0.8% | 说明文档 |
-| 批处理 / Shell（.bat/.sh） | 9 | 202 | 1.3% | Windows 启动与代理脚本、APK 构建 |
-| Python | 1 | 121 | 0.7% | mitmproxy 抓包插件 |
+| JavaScript（.js/.mjs） | 37 | 8582 | 56.0% | 后端协议、接口、调度与工具脚本 |
+| Vue 单文件组件（.vue） | 28 | 6260 | 40.8% | 前端页面与组件 |
+| Markdown | 3 | 256 | 1.7% | 说明文档 |
 | CSS | 1 | 94 | 0.6% | 全局样式 |
-| JSON / HTML / XML | 4 | 111 | 0.7% | 配置示例、页面入口、安卓清单 |
+| JSON 配置示例 | 3 | 82 | 0.5% | 帧模板示例、邮件配置示例 |
+| 批处理（.bat） | 3 | 48 | 0.3% | Windows 启动与开发脚本 |
+| HTML | 1 | 14 | 0.1% | 前端页面入口 |
 
-技术栈：Node.js（原生 http/https/ws 风格协议处理）+ Vue 3 + Vite + Tailwind CSS + protobuf 帧编解码；辅助工具涉及 Python、Java、Shell。若把导出的 `Res*.json` 数据表与 `package-lock.json` 一并计入，文本文件共 108 个、60696 行，其中 JSON 占 73.5%、JavaScript 14.6%、Vue 10.3%。另有 647 个二进制资源（PNG 图标、APK 等，约 16.4 MB），仓库合计 755 个文件。
+技术栈：Node.js（原生 http/https、protobuf 帧编解码）+ Vue 3 + Vite + Tailwind CSS，前端构建与启动脚本涉及少量批处理、CSS 与 Markdown。若把导出的 `Res*.json` 数据表与 `package-lock.json` 一并计入，文本文件共 96 个、59892 行，其中 JSON 占 74.5%、JavaScript 14.3%、Vue 10.5%。另有 644 个二进制资源（PNG 图标等，约 16.4 MB），仓库合计 740 个文件。
 
 ## 版权声明
 

@@ -1,10 +1,11 @@
 # 依赖与构建产物
 node_modules/
 web/dist/
-app/token-app/build/
-app/capture/__pycache__/
 __pycache__/
 *.pyc
+
+# 抓包与令牌工具（本地保留，不随仓库分发；内含 116M 抓包记录与登录令牌）
+/app/
 
 # 运行时数据、密钥与账号凭据（含游戏登录令牌，严禁入库）
 /data/
@@ -13,11 +14,7 @@ config/mail.json
 server/game/frames.json
 .workbuddy/
 
-# 抓包记录、令牌与日志
-app/capture/flows.jsonl
-app/capture/flows.legacy.jsonl
-app/capture/mitm-console.log
-app/capture/token.txt
+# 日志
 *.log
 
 # 系统文件
