@@ -93,6 +93,8 @@ start.bat
 
 后台进程的 PID 写在 `data/server.pid`，标准输出与错误分别写入 `data/server.out.log`、`data/server.err.log`；可用 `node tools/service.js status` 查状态。启停逻辑集中在 `tools/service.js`（`spawn({ detached: true })` + `taskkill /T /F`），不依赖 PowerShell。
 
+批处理必须是 CRLF 行尾：纯 LF 的 `.bat` 会被 cmd.exe 按块错位解析，报「'xxx' 不是内部或外部命令」。仓库用 `.gitattributes` 将 `*.bat` 标为 `-text`，`git clone`、`git pull` 与 GitHub ZIP 下载都会保留 CRLF。若从别处另存导致行尾丢失，在项目根目录执行 `node tools/service.js fix-eol` 可一次修复全部 `.bat`。
+
 直接下载源码 ZIP 解压后双击 `start.bat` 也可以：脚本会在缺少 `node_modules`、`web/dist` 或 `server/game/frames.json` 时自动执行 `npm ci`、`npm run build` 与模板复制，不需要手工准备依赖和构建产物。若启动时报 `Cannot find module 'nodemailer'`，说明 `npm ci` 被跳过或失败，手动执行一次 `npm ci` 再重启即可；邮件功能未启用时后端现在会照常启动。
 
 ### Linux
@@ -203,19 +205,19 @@ X-App-Token: qrs_xxxxxxxx
 
 ## 代码结构
 
-按 git 跟踪的手写源码统计（排除 `package-lock.json` 与 `server/game/data/Res*.json` 等导出数据），共 78 个文本文件、约 15929 行：
+按 git 跟踪的手写源码统计（排除 `package-lock.json` 与 `server/game/data/Res*.json` 等导出数据），共 78 个文本文件、约 15956 行：
 
 | 类型 | 文件数 | 行数 | 行数占比 | 用途 |
 | --- | --- | --- | --- | --- |
-| JavaScript（.js/.mjs） | 38 | 8891 | 55.8% | 后端协议、接口、调度与工具脚本 |
-| Vue 单文件组件（.vue） | 28 | 6422 | 40.3% | 前端页面与组件 |
-| Markdown | 3 | 315 | 2.0% | 说明文档 |
+| JavaScript（.js/.mjs） | 38 | 8916 | 55.9% | 后端协议、接口、调度与工具脚本 |
+| Vue 单文件组件（.vue） | 28 | 6422 | 40.2% | 前端页面与组件 |
+| Markdown | 3 | 317 | 2.0% | 说明文档 |
 | CSS | 1 | 94 | 0.6% | 全局样式 |
 | JSON 配置示例 | 3 | 82 | 0.5% | 帧模板示例、邮件配置示例 |
 | 批处理（.bat） | 4 | 111 | 0.7% | Windows 后台启停与开发脚本 |
 | HTML | 1 | 14 | 0.1% | 前端页面入口 |
 
-技术栈：Node.js（原生 http/https、protobuf 帧编解码）+ Vue 3 + Vite + Tailwind CSS，前端构建与启动脚本涉及少量批处理、CSS 与 Markdown。若把导出的 `Res*.json` 数据表与 `package-lock.json` 一并计入，文本文件共 98 个、60485 行，其中 JSON 占 73.8%、JavaScript 14.7%、Vue 10.6%。另有 653 个二进制资源（PNG 图标与项目截图等，约 20.8 MB），仓库合计 749 个文件。
+技术栈：Node.js（原生 http/https、protobuf 帧编解码）+ Vue 3 + Vite + Tailwind CSS，前端构建与启动脚本涉及少量批处理、CSS 与 Markdown。若把导出的 `Res*.json` 数据表与 `package-lock.json` 一并计入，文本文件共 98 个、60512 行，其中 JSON 占 73.8%、JavaScript 14.7%、Vue 10.6%。另有 653 个二进制资源（PNG 图标与项目截图等，约 20.8 MB），仓库合计 749 个文件。
 
 ## 版权声明
 

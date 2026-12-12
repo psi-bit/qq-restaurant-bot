@@ -111,10 +111,35 @@ function status() {
   return 1;
 }
 
+/**
+ * 修复纯 LF 行尾的 .bat：cmd.exe 会按块错位解析并报「不是内部或外部命令」。
+ * 不带参数时修复项目根目录全部 .bat；也可传单个文件路径。
+ */
+function fixEol(target) {
+  const files = target
+    ? [path.resolve(target)]
+    : fs.readdirSync(ROOT).filter((name) => /\.bat$/i.test(name)).map((name) => path.join(ROOT, name));
+  let fixed = 0;
+  for (const file of files) {
+    let buf;
+    try { buf = fs.readFileSync(file); } catch { continue; }
+    let bare = 0;
+    for (let i = 0; i < buf.length; i += 1) {
+      if (buf[i] === 10 && buf[i - 1] !== 13) bare += 1;
+    }
+    if (!bare) continue;
+    fs.writeFileSync(file, buf.toString('utf8').replace(/\r\n/g, '\n').replace(/\n/g, '\r\n'));
+    console.log(`[修复] ${path.basename(file)} 行尾已转为 CRLF`);
+    fixed += 1;
+  }
+  console.log(fixed ? `[修复] 共处理 ${fixed} 个文件，现在可以双击 start.bat。` : '[修复] 所有 .bat 已是 CRLF，无需处理。');
+  return 0;
+}
+
 const command = process.argv[2] || 'status';
-const handlers = { start, stop, status };
+const handlers = { start, stop, status, 'fix-eol': fixEol };
 if (!handlers[command]) {
-  console.error(`未知命令：${command}（可用 start / stop / status）`);
+  console.error(`未知命令：${command}（可用 start / stop / status / fix-eol）`);
   process.exit(2);
 }
-process.exit(handlers[command]());
+process.exit(handlers[command](process.argv[3]));
