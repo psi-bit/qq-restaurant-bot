@@ -67,20 +67,28 @@ function loadTemplates() {
   return out;
 }
 
-/** 用账号自己的 account_value / token 重建登录帧 */
+/**
+ * 用账号自己的 account_value / token 重建登录帧。
+ * code 模式（小程序 qq.login 的一次性 code）下 openId 为空、token 就是 code。
+ */
 function buildLoginFrame(template, accountValue, token) {
   const headLen = template.readUInt32LE(0);
   const header = Buffer.from(template.subarray(0, 12 + headLen));
   const body = proto.parse(template.subarray(12 + headLen));
 
+  const isCode = !String(accountValue || '').trim();
+  const tokenText = String(token || '');
+
   for (const field of body) {
     if (field.wire !== 2) continue;
     const text = field.bytes.toString('latin1');
     if (field.field === 2 && /^[0-9A-Fa-f]{32}$/.test(text)) {
-      field.bytes = Buffer.from(String(accountValue).toUpperCase(), 'latin1');
+      // code 模式下 openId 留空：字段直接删掉，让网关按 code 自行解析
+      if (isCode) field.bytes = Buffer.alloc(0);
+      else field.bytes = Buffer.from(String(accountValue).toUpperCase(), 'latin1');
     }
     if (field.field === 4 && text.startsWith('qq1.')) {
-      field.bytes = Buffer.from(token, 'latin1');
+      field.bytes = Buffer.from(tokenText, 'latin1');
     }
   }
 
@@ -90,9 +98,34 @@ function buildLoginFrame(template, accountValue, token) {
   return frame;
 }
 
-function buildUrl({ accountValue, wsToken, hashKey }) {
+/**
+ * CSLogin.res → { hashKey, openId, token }
+ * code 模式下靠它自举出 accountValue / hash_key / 长期令牌，落库后即可走续连。
+ */
+function parseLoginRes(buf) {
+  const out = { hashKey: '', openId: '', token: '', gamedataToken: '' };
+  let fields;
+  try {
+    fields = proto.parseFrame(buf);
+  } catch {
+    return out;
+  }
+  for (const f of fields) {
+    if (f.wire === 0 && f.field === 2) out.hashKey = String(f.value);
+    if (f.wire !== 2) continue;
+    const text = f.bytes.toString('latin1');
+    if (f.field === 3 && /^[0-9A-Fa-f]{32}$/.test(text)) out.openId = text.toUpperCase();
+    if (f.field === 4 && text.startsWith('qq1.')) out.token = text;
+    if (f.field === 7 && /^[0-9A-Za-z]{16,64}$/.test(text)) out.gamedataToken = text;
+  }
+  return out;
+}
+
+function buildUrl({ accountValue, wsToken, hashKey, code }) {
   const base = `https://release.moe.qq.com:18815/?account_type=4099&appid=${APPID}`;
-  if (wsToken) return `${base}&account_value=&token=${wsToken}`;
+  // code 与握手令牌同形态：account_value 留空，凭证放 token=
+  const bearer = code || wsToken;
+  if (bearer) return `${base}&account_value=&token=${bearer}`;
   return `${base}&account_value=${accountValue}&token=&hash_key=${hashKey}`;
 }
 
@@ -937,7 +970,9 @@ class GameAccountSession {
     const record = store.find(this.id);
     if (!record) throw new Error('账号不存在');
     const cred = store.credentials(record);
-    if (!cred.token) throw new Error('该账号没有登录令牌，请先抓包导入');
+    if (!cred.code && !cred.token) {
+      throw new Error('该账号没有登录凭证，请填入登录 Code 或导入抓包令牌');
+    }
 
     let templates;
     try {
@@ -1058,16 +1093,32 @@ class GameAccountSession {
     });
 
     const loginWait = ws.waitFor('CSLogin.res', 12000);
-    ws.send(proto.patchReqId(buildLoginFrame(this.templates.login, cred.accountValue, cred.token), this.nextId()));
-    await loginWait;
-    this.emit('normal', '登录令牌校验通过');
+    // code 模式：openId 留空、token 就是一次性 code；令牌模式：openId + qq1 令牌
+    const loginToken = cred.code || cred.token;
+    ws.send(proto.patchReqId(buildLoginFrame(this.templates.login, cred.accountValue, loginToken), this.nextId()));
+    const loginRes = await loginWait;
+    this.emit('normal', cred.code ? '登录 Code 校验通过' : '登录令牌校验通过');
+
+    // 从 CSLogin.res 自举长期凭证：code 用完即弃，之后走令牌续连
+    const bootstrapped = parseLoginRes(loginRes);
+    const patch = {};
+    if (bootstrapped.openId && bootstrapped.openId !== cred.accountValue) patch.accountValue = bootstrapped.openId;
+    if (bootstrapped.hashKey && bootstrapped.hashKey !== cred.hashKey) patch.hashKey = bootstrapped.hashKey;
+    if (bootstrapped.token && bootstrapped.token !== cred.token) patch.token = bootstrapped.token;
+    if (cred.code) {
+      // 一次性 code：无论成败都不再复用
+      store.update(this.id, { ...patch, clearCode: true });
+      this.emit('normal', '已用 Code 换出长期凭证，后续重连不再需要 Code');
+    } else if (Object.keys(patch).length) {
+      store.update(this.id, patch);
+    }
 
     const enterWait = ws.waitFor('CSEnterGame.res', 15000);
     ws.send(proto.patchReqId(this.templates.enter, this.nextId()));
     const enterRes = await enterWait;
     const player = parsePlayer(enterRes);
     if (!player) {
-      throw new Error('登录成功但没有返回玩家数据：令牌可能已过期，请重新抓包导入');
+      throw new Error('登录成功但没有返回玩家数据：凭证可能已过期，请重新填入 Code 或导入抓包');
     }
     store.patchRuntime(this.id, {
       playerName: player.name,

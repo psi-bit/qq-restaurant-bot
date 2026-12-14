@@ -5,7 +5,8 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const store = require('./store');
 
-const DATA_DIR = path.join(__dirname, '..', 'data');
+const { dataDir } = require('./paths');
+const DATA_DIR = dataDir();
 const STORE_FILE = path.join(DATA_DIR, 'card-keys.json');
 
 if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
@@ -267,14 +268,23 @@ function usedByAccount(accountId) {
 }
 
 // 核销：账号卡把时长写入账号许可；额度卡追加一个带到期时间的额度批次。
-// 强制下线（到期踢出游戏账号）尚未接入，仅预留入口。
-async function redeem({ code, account }) {
+// expectKind 用于限定卡密类型（续费只收账号卡，额度兑换只收额度卡）。
+async function redeem({ code, account, expectKind }) {
   const normalized = normalizeCode(code);
   if (!normalized) return { ok: false, message: '请输入卡密' };
 
   const key = items.find((item) => normalizeCode(item.code) === normalized && !item.usedAt);
   if (!key) return { ok: false, message: '卡密不存在或已被使用' };
   if (!account) return { ok: false, message: '账号不存在' };
+
+  if (expectKind && key.kind !== expectKind) {
+    return {
+      ok: false,
+      message: expectKind === 'account'
+        ? '这是额度卡密，不能延长登录时间；请登录后在「账号设置」里兑换额度'
+        : '这是注册卡密，不能兑换额度；请用它续费登录时间',
+    };
+  }
 
   if (account.role === 'admin') {
     return { ok: false, message: '管理员账号默认无限时长与无限额度，无需使用卡密' };

@@ -1,14 +1,7 @@
 // 游戏账号会话管理：多账号并存，各自独立连接与状态
 'use strict';
-const fs = require('node:fs');
-const path = require('node:path');
 const store = require('./store');
-const proto = require('./proto');
 const { GameAccountSession, loadTemplates } = require('./session');
-
-const ROOT = path.join(__dirname, '..', '..');
-const FLOWS = path.join(ROOT, 'app', 'capture', 'flows.jsonl');
-const FRAMES_FILE = path.join(__dirname, 'frames.json');
 
 const sessions = new Map();
 
@@ -372,118 +365,6 @@ function snapshot(id) {
   return session ? session.snapshot() : store.publicView(store.find(id));
 }
 
-/** 从最近一次抓包记录里提取登录凭证，供页面“导入”用 */
-function importLatest() {
-  if (!fs.existsSync(FLOWS)) throw new Error('没有抓包记录，请先启动抓包并重开游戏');
-  const lines = fs.readFileSync(FLOWS, 'utf8').split('\n');
-  let record = null;
-  let url = '';
-  let loginIndex = -1;
-  for (let i = lines.length - 1; i >= 0; i -= 1) {
-    const line = lines[i];
-    if (!line.includes('CSLogin.req')) continue;
-    let parsed;
-    try {
-      parsed = JSON.parse(line);
-    } catch {
-      continue;
-    }
-    if (parsed.kind !== 'ws' || !parsed.from_client || !parsed.content_b64) continue;
-    record = parsed;
-    url = parsed.url || '';
-    loginIndex = i;
-    break;
-  }
-  if (!record) throw new Error('抓包记录里没有登录帧，请重开一次游戏');
-
-  // 登录帧自身的地址是「续连」用的（token= 为空）；
-  // 首次进场的握手地址带 token=，需要从登录帧往前找最近的一条。
-  const HANDSHAKE = /[?&]token=[0-9a-fA-F]{16,}/;
-  const pickHandshake = (from, step) => {
-    for (let i = from; i >= 0 && i < lines.length; i += step) {
-      const line = lines[i];
-      if (!HANDSHAKE.test(line)) continue;
-      try {
-        const parsed = JSON.parse(line);
-        if (parsed.kind !== 'ws' || !parsed.url) continue;
-        if (!HANDSHAKE.test(parsed.url)) continue;
-        return parsed.url;
-      } catch {
-        continue;
-      }
-    }
-    return '';
-  };
-  const handshakeUrl = pickHandshake(loginIndex, -1) || pickHandshake(loginIndex, 1);
-  if (handshakeUrl) url = handshakeUrl;
-
-  const frame = Buffer.from(record.content_b64, 'base64');
-  const body = proto.parse(frame.subarray(12 + frame.readUInt32LE(0)));
-  let accountValue = '';
-  let token = '';
-  for (const field of body) {
-    if (field.wire !== 2) continue;
-    const text = field.bytes.toString('latin1');
-    if (/^[0-9A-Fa-f]{32}$/.test(text)) accountValue = text.toUpperCase();
-    if (text.startsWith('qq1.')) token = text;
-  }
-
-  let wsToken = '';
-  let hashKey = '';
-  try {
-    // hash_key / account_value 从登录帧自身地址取（续连地址携带）
-    const loginUrl = new URL(record.url || '');
-    hashKey = loginUrl.searchParams.get('hash_key') || '';
-    if (!accountValue) accountValue = (loginUrl.searchParams.get('account_value') || '').toUpperCase();
-  } catch {
-    /* ignore */
-  }
-  try {
-    // 首次进场的握手令牌只在带 token= 的地址上
-    const handshake = new URL(url);
-    wsToken = handshake.searchParams.get('token') || '';
-    if (!hashKey) hashKey = handshake.searchParams.get('hash_key') || '';
-  } catch {
-    /* ignore */
-  }
-
-  if (!accountValue || !token) throw new Error('登录帧里没解析到账号或令牌，请重开游戏再抓一次');
-
-  // 顺带把三类帧缓存成模板（新账号复用）
-  try {
-    if (!fs.existsSync(FRAMES_FILE)) {
-      const pick = (needle) => {
-        for (let i = lines.length - 1; i >= 0; i -= 1) {
-          if (!lines[i].includes(needle)) continue;
-          const p = JSON.parse(lines[i]);
-          if (p.kind === 'ws' && p.from_client && p.content_b64) return p;
-        }
-        return null;
-      };
-      const enter = pick('CSEnterGame.req');
-      const heartbeat = pick('CSHeartbeat.req');
-      if (enter && heartbeat) {
-        fs.writeFileSync(FRAMES_FILE, JSON.stringify({
-          login: { b64: record.content_b64, url },
-          enter: { b64: enter.content_b64, url: enter.url },
-          heartbeat: { b64: heartbeat.content_b64, url: heartbeat.url },
-        }, null, 2));
-      }
-    }
-  } catch {
-    /* 模板写入失败不回滚导入 */
-  }
-
-  return {
-    accountValue,
-    token,
-    hashKey,
-    wsToken: wsToken && /^[0-9a-f]{32}$/i.test(wsToken) ? wsToken : '',
-    avatarUrl: store.avatarOf(accountValue),
-    capturedAt: record.at,
-  };
-}
-
 /** 服务启动时把标记为运行中的账号拉起来 */
 async function bootAutoStart() {
   const running = store.all().filter((item) => item.running);
@@ -543,8 +424,6 @@ module.exports = {
   stop,
   remove,
   snapshot,
-  ensureSession,
-  importLatest,
-  bootAutoStart,
+  ensureSession,  bootAutoStart,
   loadTemplates,
 };

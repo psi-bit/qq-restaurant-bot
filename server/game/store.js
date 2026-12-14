@@ -1,11 +1,11 @@
-// 游戏账号存储：令牌加密落盘，通行密钥只存 scrypt 哈希
+// 游戏账号存储：令牌与一次性 code 加密落盘
 'use strict';
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const ROOT = path.join(__dirname, '..', '..');
-const DATA_DIR = path.join(ROOT, 'data');
+const { ROOT, dataDir } = require('../paths');
+const DATA_DIR = dataDir();
 const FILE = path.join(DATA_DIR, 'game-accounts.json');
 const SECRET_FILE = path.join(DATA_DIR, 'session-secret');
 
@@ -47,17 +47,6 @@ function decrypt(payload) {
   }
 }
 
-function hashPasskey(passkey, salt = crypto.randomBytes(16).toString('hex')) {
-  const hash = crypto.scryptSync(String(passkey), salt, 32).toString('hex');
-  return { salt, hash };
-}
-
-function verifyPasskey(passkey, salt, hash) {
-  if (!salt || !hash) return false;
-  const candidate = crypto.scryptSync(String(passkey), salt, 32).toString('hex');
-  return crypto.timingSafeEqual(Buffer.from(candidate, 'hex'), Buffer.from(hash, 'hex'));
-}
-
 let items = [];
 function load() {
   try {
@@ -96,20 +85,37 @@ function avatarOf(accountValue) {
     : '';
 }
 
-function create({ name, passkey, accountValue, token, hashKey, wsToken, ownerId }) {
-  const { salt, hash } = hashPasskey(passkey);
+/**
+ * 自动命名：取 1-99999 里最小的空闲序号，删除后空出的号会被下一个补上。
+ * 例：现有 1、2、4、5 → 返回 "3"。序号用尽返回 null。
+ */
+function nextAutoName() {
+  const used = new Set();
+  for (const item of items) {
+    const name = String(item.name || '').trim();
+    if (/^\d{1,5}$/.test(name)) used.add(Number(name));
+  }
+  for (let n = 1; n <= 99999; n += 1) {
+    if (!used.has(n)) return String(n);
+  }
+  return null;
+}
+
+function create({ name, accountValue, token, hashKey, wsToken, code, qq, ownerId }) {
   const now = new Date().toISOString();
   const record = {
     id: crypto.randomUUID(),
     // 归属网页账号：谁名下，谁（以及管理员）能看到这个游戏账号
     ownerId: ownerId ? String(ownerId) : null,
     name: String(name).trim(),
-    passkeySalt: salt,
-    passkeyHash: hash,
+    // 绑定的 QQ 号：code 模式下用于向协议端换新 code
+    qq: String(qq || '').trim(),
     accountValue: String(accountValue || '').toUpperCase(),
     tokenEnc: encrypt(String(token || '')),
     hashKey: String(hashKey || ''),
     wsTokenEnc: encrypt(String(wsToken || '')),
+    // 一次性登录 code：登录成功后会被清空，掉线重连要重新取
+    codeEnc: encrypt(String(code || '')),
     avatarUrl: avatarOf(accountValue),
     running: false,
     status: 'idle',
@@ -133,11 +139,12 @@ function create({ name, passkey, accountValue, token, hashKey, wsToken, ownerId 
   return record;
 }
 
-function update(id, patch, passkey) {
+function update(id, patch) {
   const record = find(id);
   if (!record) return null;
   if (patch.name !== undefined) record.name = String(patch.name).trim();
   if (patch.ownerId !== undefined) record.ownerId = patch.ownerId ? String(patch.ownerId) : null;
+  if (patch.qq !== undefined) record.qq = String(patch.qq || '').trim();
   if (patch.accountValue !== undefined) {
     record.accountValue = String(patch.accountValue).toUpperCase();
     record.avatarUrl = avatarOf(record.accountValue);
@@ -145,11 +152,9 @@ function update(id, patch, passkey) {
   if (patch.token) record.tokenEnc = encrypt(String(patch.token));
   if (patch.hashKey !== undefined) record.hashKey = String(patch.hashKey);
   if (patch.wsToken) record.wsTokenEnc = encrypt(String(patch.wsToken));
-  if (passkey) {
-    const { salt, hash } = hashPasskey(passkey);
-    record.passkeySalt = salt;
-    record.passkeyHash = hash;
-  }
+  if (patch.code) record.codeEnc = encrypt(String(patch.code));
+  // 一次性 code 用完必须能清空（patch.code 为空串时上面的分支不会进）
+  if (patch.clearCode) record.codeEnc = '';
   record.updatedAt = new Date().toISOString();
   save();
   return record;
@@ -176,18 +181,31 @@ function credentials(record) {
   return {
     token: decrypt(record.tokenEnc),
     wsToken: decrypt(record.wsTokenEnc),
+    code: decrypt(record.codeEnc),
     hashKey: record.hashKey || '',
     accountValue: record.accountValue || '',
+    qq: record.qq || '',
   };
 }
 
-/** 对外视图：绝不含 token / wsToken / 哈希 */
+/** 登录模式：code 优先（有一次性 code 就用它），否则退回令牌续连 */
+function loginMode(record) {
+  if (!record) return 'token';
+  if (decrypt(record.codeEnc)) return 'code';
+  if (decrypt(record.tokenEnc)) return 'token';
+  if (decrypt(record.wsTokenEnc)) return 'handshake';
+  return 'none';
+}
+
+/** 对外视图：绝不含 token / wsToken / code / 哈希 */
 function publicView(record) {
   if (!record) return null;
   return {
     id: record.id,
     ownerId: record.ownerId || null,
     name: record.name,
+    qq: record.qq || '',
+    loginMode: loginMode(record),
     accountValue: record.accountValue,
     accountShort: record.accountValue ? `${record.accountValue.slice(0, 6)}…${record.accountValue.slice(-4)}` : '',
     avatarUrl: record.avatarUrl,
@@ -212,6 +230,7 @@ function publicView(record) {
     coupon: record.coupon ?? null,
     hasToken: Boolean(record.tokenEnc),
     hasWsToken: Boolean(record.wsTokenEnc),
+    hasCode: Boolean(record.codeEnc),
     createdAt: record.createdAt,
     updatedAt: record.updatedAt,
     startedAt: record.startedAt,
@@ -230,8 +249,8 @@ module.exports = {
   patchRuntime,
   publicView,
   credentials,
-  verifyPasskey,
+  loginMode,
+  nextAutoName,
   avatarOf,
-  hashPasskey,
   FILE,
 };

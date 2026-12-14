@@ -4,7 +4,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 
-const DATA_DIR = path.join(__dirname, '..', 'data');
+const { dataDir } = require('./paths');
+const DATA_DIR = dataDir();
 const STORE_FILE = path.join(DATA_DIR, 'accounts.json');
 
 if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
@@ -27,6 +28,8 @@ function normalizeAccount(account) {
   if (account.bannedUntil === undefined) account.bannedUntil = null;
   if (account.bannedAt === undefined) account.bannedAt = null;
   if (account.activeGameAccountId === undefined) account.activeGameAccountId = null;
+  // 免邮箱验证登录：开启后登录只要账号密码，不再校验验证码
+  if (account.skipEmailVerify == null) account.skipEmailVerify = false;
   return account;
 }
 
@@ -239,6 +242,7 @@ function publicView(account) {
     unlimitedQuota: unlimited,
     gameAccountUsed: account.gameAccountUsed,
     activeGameAccountId: account.activeGameAccountId || null,
+    skipEmailVerify: Boolean(account.skipEmailVerify),
     lastLoginAt: account.lastLoginAt,
   };
 }

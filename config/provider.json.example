@@ -1,0 +1,9 @@
+{
+  "enabled": false,
+  "baseUrl": "http://127.0.0.1:3000",
+  "accessToken": "",
+  "codeAction": "get_mini_app_code",
+  "codeField": "data.code,code",
+  "appid": "1112458959",
+  "timeoutMs": 30000
+}

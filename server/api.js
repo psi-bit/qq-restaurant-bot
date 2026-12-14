@@ -10,6 +10,7 @@ const manager = require('./game/manager');
 const { gourmetName, isGourmet } = require('./game/gourmet');
 const gameConfig = require('./game/config');
 const gameStore = require('./game/store');
+const gameProvider = require('./game/provider');
 const automation = require('./game/automation');
 
 const SESSION_TTL = 7 * 24 * 60 * 60 * 1000;
@@ -215,7 +216,7 @@ function accountUsable(account) {
   // 管理员默认无限时长；永久卡账号也不受有效期限制
   if (account.role === 'admin' || account.licensePermanent) return { ok: true };
   if (account.licenseExpiresAt && new Date(account.licenseExpiresAt).getTime() < Date.now()) {
-    return { ok: false, status: 403, message: '账号许可已过期，请先续费再登录' };
+    return { ok: false, status: 403, code: 'expired', message: '账号许可已过期，请先续费再登录' };
   }
   return { ok: true };
 }
@@ -334,6 +335,32 @@ async function register(req, body) {
   });
 }
 
+/**
+ * 账号不存在时的等价失败计数。
+ * 不存在的邮箱也按同样规则累计失败、同样会被锁 5 分钟，
+ * 否则「连错 5 次会不会锁定」就成了账号是否存在的探测器。
+ */
+const shadowLocks = new Map();
+
+function shadowEntry(email) {
+  if (shadowLocks.size > 5000) {
+    // 超出上限时淘汰最早写入的条目（Map 保持插入顺序），避免长期运行内存膨胀
+    const overflow = shadowLocks.size - 5000;
+    let removed = 0;
+    for (const key of shadowLocks.keys()) {
+      if (removed >= overflow) break;
+      shadowLocks.delete(key);
+      removed += 1;
+    }
+  }
+  let entry = shadowLocks.get(email);
+  if (!entry) {
+    entry = { failedAttempts: 0, lockedUntil: null };
+    shadowLocks.set(email, entry);
+  }
+  return entry;
+}
+
 async function login(req, body) {
   const ip = security.clientIp(req);
   if (!security.rateLimit('login', ip, 30, 5 * 60 * 1000)) {
@@ -348,16 +375,13 @@ async function login(req, body) {
   if (!password) return json(400, { ok: false, message: '请输入密码' });
 
   const account = store.findByEmail(email);
-  const usable = accountUsable(account);
-  if (!usable.ok) {
-    checkCaptcha(body.captchaId, body.captcha, email);
-    if (!account) store.verifyPassword(password, DUMMY_SALT, DUMMY_HASH);
-    return json(usable.status, { ok: false, message: usable.message });
-  }
-
+  // 计数器：真实账号用自身字段，不存在的账号用影子记录，两条路径行为完全一致
+  const counter = account || shadowEntry(email);
   const now = Date.now();
-  if (account.lockedUntil && new Date(account.lockedUntil).getTime() > now) {
-    const seconds = Math.ceil((new Date(account.lockedUntil).getTime() - now) / 1000);
+
+  const lockedUntil = counter.lockedUntil ? new Date(counter.lockedUntil).getTime() : 0;
+  if (lockedUntil > now) {
+    const seconds = Math.ceil((lockedUntil - now) / 1000);
     return json(423, {
       ok: false,
       locked: true,
@@ -365,35 +389,51 @@ async function login(req, body) {
       message: `账号已锁定，请在 ${Math.ceil(seconds / 60)} 分钟后重试`,
     });
   }
-
-  const captchaResult = checkCaptcha(body.captchaId, body.captcha, email);
-  if (!captchaResult.ok) return json(400, { ok: false, message: captchaResult.message });
-
-  if (account.lockedUntil) {
-    account.lockedUntil = null;
-    account.failedAttempts = 0;
+  if (counter.lockedUntil) {
+    counter.lockedUntil = null;
+    counter.failedAttempts = 0;
   }
 
-  if (!store.verifyPassword(password, account.passwordSalt, account.passwordHash)) {
-    account.failedAttempts = (account.failedAttempts || 0) + 1;
-    if (account.failedAttempts >= MAX_FAILED) {
-      account.failedAttempts = MAX_FAILED;
-      account.lockedUntil = new Date(Date.now() + LOCK_MS).toISOString();
-      await store.updateAccount(account);
+  // 账号不存在也做一次等价密码计算抹平耗时，但结果恒为失败
+  const passed = account
+    ? store.verifyPassword(password, account.passwordSalt, account.passwordHash)
+    : (store.verifyPassword(password, DUMMY_SALT, DUMMY_HASH), false);
+
+  if (!passed) {
+    counter.failedAttempts = (counter.failedAttempts || 0) + 1;
+    if (counter.failedAttempts >= MAX_FAILED) {
+      counter.failedAttempts = MAX_FAILED;
+      counter.lockedUntil = new Date(now + LOCK_MS).toISOString();
+      if (account) await store.updateAccount(account);
       return json(423, {
         ok: false,
         locked: true,
         retryAfterSeconds: LOCK_MS / 1000,
-        message: '密码错误 5 次，账号已锁定 5 分钟',
+        message: '账号或密码错误次数过多，账号已锁定 5 分钟',
       });
     }
+    if (account) await store.updateAccount(account);
+    // 「账号不存在」与「密码错误」回同一句话，也不告诉还剩几次，否则等于开放账号枚举
+    return json(401, { ok: false, message: '账号或密码错误' });
+  }
+
+  // 密码正确即说明不是瞎猜：立刻清空失败计数，避免几次手滑跨会话累计到锁定
+  if (account) {
+    account.failedAttempts = 0;
+    account.lockedUntil = null;
     await store.updateAccount(account);
-    const left = MAX_FAILED - account.failedAttempts;
-    return json(401, {
-      ok: false,
-      message: `密码错误，还可尝试 ${left} 次`,
-      remainingAttempts: left,
-    });
+  }
+
+  // 密码正确之后才暴露账号状态：过期、封禁、禁用在这里才提示
+  const usable = accountUsable(account);
+  if (!usable.ok) {
+    return json(usable.status, { ok: false, message: usable.message, code: usable.code || null });
+  }
+
+  // 密码正确后才看验证码：开了免验证登录的账号直接放行
+  if (!account.skipEmailVerify) {
+    const captchaResult = checkCaptcha(body.captchaId, body.captcha, email);
+    if (!captchaResult.ok) return json(400, { ok: false, message: captchaResult.message });
   }
 
   account.failedAttempts = 0;
@@ -428,6 +468,117 @@ async function logout(req) {
   const decoded = security.readToken(bearer(req));
   if (decoded?.sid) security.deleteSession(decoded.sid);
   return json(200, { ok: true, message: '已退出登录' });
+}
+
+/* ---------------------- 账号设置（改密码 / 免验证登录 / 卡密兑换） ---------------------- */
+
+/** 账号设置页读取当前安全项与许可状态 */
+async function accountSecurity(req) {
+  const guard = userGuard(req);
+  if (guard.error) return guard.error;
+  return json(200, {
+    ok: true,
+    email: guard.account.email,
+    skipEmailVerify: Boolean(guard.account.skipEmailVerify),
+    account: store.publicView(guard.account),
+  });
+}
+
+/** 修改当前登录账号的密码：先验原密码，新密码不能与原密码相同，也过不了弱口令规则 */
+async function accountPassword(req, body) {
+  const guard = userGuard(req);
+  if (guard.error) return guard.error;
+
+  const ip = security.clientIp(req);
+  if (!security.rateLimit('password-change', ip, 10, 5 * 60 * 1000)) {
+    return json(429, { ok: false, message: '改密操作过于频繁，请 5 分钟后再试' });
+  }
+
+  const account = guard.account;
+  const current = String((body && body.currentPassword) || '');
+  const next = String((body && body.newPassword) || '');
+
+  if (!current) return json(400, { ok: false, message: '请输入当前密码' });
+  if (!store.verifyPassword(current, account.passwordSalt, account.passwordHash)) {
+    return json(401, { ok: false, message: '当前密码不正确' });
+  }
+  if (!next) return json(400, { ok: false, message: '请输入新密码' });
+  // 明文相同或与库里哈希相同都算重复
+  if (next === current || store.verifyPassword(next, account.passwordSalt, account.passwordHash)) {
+    return json(400, { ok: false, message: '新密码不能与原密码相同' });
+  }
+  const checked = validatePassword(next, account.email);
+  if (!checked.ok) return json(400, { ok: false, message: checked.message });
+
+  await store.setPassword(account, checked.value);
+
+  // 改密后其他设备的会话立刻失效，只保留当前这个
+  const decoded = security.readToken(bearer(req));
+  const kicked = security.deleteSessionsForExcept(account.id, decoded && decoded.sid);
+
+  return json(200, {
+    ok: true,
+    message: kicked > 0 ? `密码已修改，已踢出其他 ${kicked} 台设备的登录` : '密码已修改',
+    kickedSessions: kicked,
+  });
+}
+
+/** 免验证登录开关：开启后登录只要账号密码，不再校验邮箱验证码 */
+async function accountVerifyMode(req, body) {
+  const guard = userGuard(req);
+  if (guard.error) return guard.error;
+
+  const enabled = Boolean(body && body.skipEmailVerify);
+  guard.account.skipEmailVerify = enabled;
+  await store.updateAccount(guard.account);
+
+  return json(200, {
+    ok: true,
+    message: enabled
+      ? '已开启免验证登录：下次登录只需账号密码'
+      : '已关闭免验证登录：登录需要邮箱验证码',
+    skipEmailVerify: enabled,
+    account: store.publicView(guard.account),
+  });
+}
+
+/** 已登录账号兑换卡密：kind=account 延长可登录时间，kind=quota 增加额度 */
+async function accountRedeem(req, body) {
+  const guard = userGuard(req);
+  if (guard.error) return guard.error;
+
+  const ip = security.clientIp(req);
+  if (!security.rateLimit('account-redeem', ip, 20, 5 * 60 * 1000)) {
+    return json(429, { ok: false, message: '兑换过于频繁，请 5 分钟后再试' });
+  }
+
+  const kind = body && body.kind === 'quota' ? 'quota' : 'account';
+  const cardResult = validateCardKey(body && body.code);
+  if (!cardResult.ok) return json(400, { ok: false, message: cardResult.message });
+
+  const result = await cardkeys.redeem({
+    code: cardResult.value,
+    account: guard.account,
+    expectKind: kind,
+  });
+  if (!result.ok) return json(400, result);
+
+  const view = store.publicView(guard.account);
+  const message = kind === 'account'
+    ? (view.licensePermanent
+      ? '续费成功：账号已是永久有效'
+      : `续费成功，可登录时间延长至 ${formatDateTime(view.licenseExpiresAt)}`)
+    : `兑换成功，当前可用额度 ${view.gameAccountQuota}`;
+
+  return json(200, { ...result, message, account: view });
+}
+
+function formatDateTime(value) {
+  if (!value) return '—';
+  const date = new Date(value);
+  if (!Number.isFinite(date.getTime())) return '—';
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
 /* ---------------------- App 会话令牌（客户端接入） ---------------------- */
@@ -503,6 +654,46 @@ async function appGameToken(req, body, query) {
     issuedAt: new Date().toISOString(),
     activeId: active ? active.id : null,
     items,
+  });
+}
+
+/**
+ * App 推送登录 Code：服务器负责接收并自动命名。
+ * 命名取 1-99999 里最小的空闲序号，删除空出的号会被下一个补上（1、2、4、5 → 下一个是 3）。
+ * 认证只认会话令牌，与网页登录态互相独立；建好之后不会自动启动，由页面手动上线。
+ */
+async function appPush(req, body) {
+  const ip = security.clientIp(req);
+  if (!security.rateLimit('app-push', ip, 30, 60 * 1000)) {
+    return json(429, { ok: false, message: '推送过于频繁，请稍后再试' });
+  }
+  const header = req.headers['x-app-token'];
+  const auth = String(req.headers.authorization || '');
+  const raw = String(header || (auth.startsWith('Bearer ') ? auth.slice(7) : '') || '');
+  const hit = security.getSessionByAppToken(raw.trim());
+  if (!hit) return json(401, { ok: false, message: '会话令牌无效或已过期' });
+  const account = store.findById(hit.session.sub);
+  const usable = accountUsable(account);
+  if (!usable.ok) return json(usable.status, { ok: false, message: usable.message });
+
+  // App 可能把值放在 code 或 token 字段，也可能是含 code= 的完整回调链接
+  const code = extractCode((body && (body.code || body.token)) || '');
+  if (!code) return json(400, { ok: false, message: '缺少登录 Code' });
+  if (!/^[0-9A-Za-z_-]{8,128}$/.test(code)) {
+    return json(400, { ok: false, message: '登录 Code 格式不对' });
+  }
+  const qq = String((body && body.qq) || '').trim();
+  if (qq && !/^\d{5,12}$/.test(qq)) return json(400, { ok: false, message: 'QQ 号需为 5-12 位数字' });
+
+  const name = gameStore.nextAutoName();
+  if (!name) return json(409, { ok: false, message: '命名序号 1-99999 已用尽，请先清理不用的账号' });
+
+  const record = gameStore.create({ name, qq, code, ownerId: account.id });
+  manager.pushLog('normal', `App 推送已添加游戏账号${name}`, 'account');
+  return json(201, {
+    ok: true,
+    message: `已接收并命名为 ${name}`,
+    account: gameStore.publicView(record),
   });
 }
 
@@ -813,8 +1004,43 @@ async function adminDeleteAccounts(req, body) {
   });
 }
 
-async function renew() {
-  return json(501, { ok: false, message: '续费接口已预留，功能待接入' });
+/**
+ * 续费：过期账号登不进去，所以这个接口不要求登录。
+ * 凭「账号 + 注册卡密」延长可登录时间；只收账号卡密，额度卡要去账号设置里兑换。
+ */
+async function renew(req, body) {
+  const ip = security.clientIp(req);
+  if (!security.rateLimit('renew', ip, 10, 5 * 60 * 1000)) {
+    return json(429, { ok: false, message: '续费操作过于频繁，请 5 分钟后再试' });
+  }
+
+  const emailResult = validateEmail(body && body.email);
+  if (!emailResult.ok) return json(400, { ok: false, message: emailResult.message });
+  const cardResult = validateCardKey(body && body.cardKey);
+  if (!cardResult.ok) return json(400, { ok: false, message: cardResult.message });
+
+  const account = store.findByEmail(emailResult.value);
+  // 不区分「账号不存在」与「卡密无效」，避免拿这个接口枚举账号
+  if (!account) return json(400, { ok: false, message: '账号或卡密不正确' });
+  if (store.isBannedNow(account)) {
+    return json(403, { ok: false, message: '账号已被封禁，续费无效，请联系管理员' });
+  }
+
+  const result = await cardkeys.redeem({
+    code: cardResult.value,
+    account,
+    expectKind: 'account',
+  });
+  if (!result.ok) return json(400, { ok: false, message: result.message });
+
+  const view = store.publicView(account);
+  return json(200, {
+    ok: true,
+    message: view.licensePermanent
+      ? '续费成功：账号已是永久有效'
+      : `续费成功，可登录时间延长至 ${formatDateTime(view.licenseExpiresAt)}`,
+    account: view,
+  });
 }
 
 /* --------------------------- 游戏账号（令牌维持登录） --------------------------- */
@@ -1459,32 +1685,25 @@ async function gameActive(req, body) {
   });
 }
 
-async function gameImportLatest(req) {
-  const guard = adminGuard(req, '游戏账号');
-  if (guard.error) return guard.error;
-  try {
-    return json(200, { ok: true, ...manager.importLatest() });
-  } catch (err) {
-    return json(400, { ok: false, message: err.message });
-  }
+/** 从粘贴内容里提取 code：支持纯 code、含 code= 的完整回调链接 */
+function extractCode(raw) {
+  const text = String(raw || '').trim();
+  if (!text) return '';
+  const fromQuery = text.match(/[?&#]code=([^&\s#]+)/i);
+  if (fromQuery) return decodeURIComponent(fromQuery[1]);
+  return text;
 }
 
 function normalizeGameInput(body) {
   const name = String(body.name || '').trim();
-  const passkey = String(body.passkey || '');
-  const accountValue = String(body.accountValue || '').trim().toUpperCase();
-  const token = String(body.token || '').trim();
-  const hashKey = String(body.hashKey || '').trim();
-  const wsToken = String(body.wsToken || '').trim();
+  const qq = String(body.qq || '').trim();
+  const code = extractCode(body.code);
 
   if (name.length < 2 || name.length > 32) return { error: '账号名称需 2-32 个字符' };
-  if (passkey && (passkey.length < 6 || passkey.length > 64)) return { error: '通行密钥需 6-64 个字符' };
-  if (accountValue && !/^[0-9A-F]{32}$/.test(accountValue)) return { error: '账号标识需为 32 位十六进制' };
-  if (token && !token.startsWith('qq1.')) return { error: '登录令牌需以 qq1. 开头' };
-  if (hashKey && !/^\d{6,20}$/.test(hashKey)) return { error: 'hash_key 需为 6-20 位数字' };
-  if (wsToken && !/^[0-9a-f]{32}$/i.test(wsToken)) return { error: '握手令牌需为 32 位十六进制' };
+  if (qq && !/^\d{5,12}$/.test(qq)) return { error: 'QQ 号需为 5-12 位数字' };
+  if (code && !/^[0-9A-Za-z_-]{8,128}$/.test(code)) return { error: '登录 Code 格式不对，请粘贴 code 本身或含 code= 的完整链接' };
 
-  return { value: { name, passkey, accountValue, token, hashKey, wsToken } };
+  return { value: { name, qq, code } };
 }
 
 async function gameCreate(req, body) {
@@ -1493,10 +1712,8 @@ async function gameCreate(req, body) {
   const parsed = normalizeGameInput(body || {});
   if (parsed.error) return json(400, { ok: false, message: parsed.error });
   const { value } = parsed;
-  if (!value.passkey) return json(400, { ok: false, message: '请设置通行密钥' });
-  if (!value.accountValue || !value.token) return json(400, { ok: false, message: '账号标识和登录令牌必填（可点“导入最近抓包”）' });
-  if (gameStore.findByAccountValue(value.accountValue)) {
-    return json(409, { ok: false, message: '该账号标识已存在，请直接修改原账号' });
+  if (!value.code) {
+    return json(400, { ok: false, message: '请填入登录 Code' });
   }
 
   // 归属：管理员可以指定给某个网页账号，其他人只能建在自己名下
@@ -1525,10 +1742,9 @@ async function gameUpdate(req, body) {
   const { value } = parsed;
   const patch = {
     name: value.name,
-    accountValue: value.accountValue || record.accountValue,
-    token: value.token || '',
-    hashKey: value.hashKey || record.hashKey,
-    wsToken: value.wsToken || '',
+    qq: value.qq,
+    // 留空表示沿用现有凭证
+    code: value.code || '',
   };
   const wantedOwner = String((body && body.ownerId) || '');
   if (wantedOwner && guard.account.role === 'admin') {
@@ -1537,7 +1753,7 @@ async function gameUpdate(req, body) {
     patch.ownerId = owner.id;
   }
 
-  const next = gameStore.update(record.id, patch, value.passkey || '');
+  const next = gameStore.update(record.id, patch);
 
   // 修改后如果正在运行，重连一次让新令牌生效
   if (next.running) {
@@ -1553,14 +1769,87 @@ async function gameUpdate(req, body) {
   return json(200, { ok: true, message: '账号已更新', account: gameStore.publicView(gameStore.find(next.id)) });
 }
 
+/* --------------------------- 协议端通道（预留接口） --------------------------- */
+
+/** 读取协议端配置（不回显令牌明文） */
+async function gameProviderGet(req) {
+  const guard = userGuard(req);
+  if (guard.error) return guard.error;
+  return json(200, { ok: true, provider: gameProvider.publicConfig() });
+}
+
+/** 保存协议端配置 */
+async function gameProviderSave(req, body) {
+  const guard = userGuard(req);
+  if (guard.error) return guard.error;
+  const baseUrl = String((body && body.baseUrl) || '').trim();
+  if (!baseUrl) return json(400, { ok: false, message: '协议端地址不能为空' });
+  if (!/^https?:\/\//i.test(baseUrl)) return json(400, { ok: false, message: '协议端地址需以 http:// 或 https:// 开头' });
+  try {
+    return json(200, { ok: true, message: '协议端配置已保存', provider: gameProvider.saveConfig(body || {}) });
+  } catch (err) {
+    return json(400, { ok: false, message: err.message });
+  }
+}
+
+/** 测试协议端连通性 */
+async function gameProviderTest(req, body) {
+  const guard = userGuard(req);
+  if (guard.error) return guard.error;
+  const override = {};
+  if (body && body.baseUrl) override.baseUrl = String(body.baseUrl).trim().replace(/\/+$/, '');
+  if (body && typeof body.accessToken === 'string' && body.accessToken.trim()) override.accessToken = body.accessToken.trim();
+  try {
+    const result = await gameProvider.test(override);
+    return json(200, { ok: true, result });
+  } catch (err) {
+    return json(400, { ok: false, message: err.message });
+  }
+}
+
+/** 用协议端给某个账号换新 code（一次性，用完即弃） */
+async function gameRefreshCode(req, body) {
+  const guard = userGuard(req);
+  if (guard.error) return guard.error;
+  const record = gameScope(guard.account).find((item) => item.id === String((body && body.id) || ''));
+  if (!record) return json(404, { ok: false, message: '账号不存在或不在你的名下' });
+  const qq = String((body && body.qq) || record.qq || '').trim();
+  if (!qq) return json(400, { ok: false, message: '该账号没有绑定 QQ 号，无法向协议端取 Code' });
+  try {
+    const code = await gameProvider.fetchCode(qq);
+    gameStore.update(record.id, { code, qq });
+    manager.pushLog('normal', `已为${record.name}取到新的登录 Code`, 'account');
+    return json(200, { ok: true, message: '已取到新 Code，启动时将自动使用', account: gameStore.publicView(gameStore.find(record.id)) });
+  } catch (err) {
+    return json(400, { ok: false, message: err.message });
+  }
+}
+
 async function gameDelete(req, body) {
   const guard = userGuard(req);
   if (guard.error) return guard.error;
   const record = gameScope(guard.account).find((item) => item.id === String((body && body.id) || ''));
   if (!record) return json(404, { ok: false, message: '账号不存在或不在你的名下' });
+
+  // 先记下哪些网页账号把「当前游戏账号」指向了它，删完要清掉这些悬空指针，
+  // 否则这些账号下次读资源时会一直去查一个已经不存在的 id
+  const pointing = store.all().filter((item) => item && item.activeGameAccountId === record.id);
+
   manager.remove(record.id);
+  automation.forget(record.id);
+
+  for (const item of pointing) {
+    item.activeGameAccountId = null;
+    await store.updateAccount(item);
+  }
+
   manager.pushLog('normal', `已删除游戏账号${record.name}`, 'account');
-  return json(200, { ok: true, message: `已删除游戏账号「${record.name}」` });
+  return json(200, {
+    ok: true,
+    message: `已删除游戏账号「${record.name}」`,
+    // 名下已无游戏账号时告诉前端：主页必须立刻清空残留数据，不能继续显示已删账号的头像和资源
+    remaining: gameScope(guard.account).length,
+  });
 }
 
 async function gameStart(req, body) {
@@ -1628,9 +1917,14 @@ module.exports = {
   login,
   me,
   logout,
+  accountSecurity,
+  accountPassword,
+  accountVerifyMode,
+  accountRedeem,
   appSession,
   appSessionRotate,
   appGameToken,
+  appPush,
   verifyCardKey,
   renew,
   adminListCardKeys,
@@ -1674,12 +1968,15 @@ module.exports = {
   gameFriendExpose,
   gameFriendMooch,
   gameList,
-  gameImportLatest,
   gameCreate,
   gameUpdate,
   gameDelete,
   gameStart,
   gameStop,
+  gameProviderGet,
+  gameProviderSave,
+  gameProviderTest,
+  gameRefreshCode,
   gameSettings,
   gameSettingsUpdate,
 };

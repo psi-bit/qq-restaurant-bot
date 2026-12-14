@@ -124,9 +124,14 @@ const routes = [
   ['POST', '/api/auth/login', api.login],
   ['GET', '/api/auth/me', api.me],
   ['POST', '/api/auth/logout', api.logout],
+  ['GET', '/api/account/security', api.accountSecurity],
+  ['POST', '/api/account/password', api.accountPassword],
+  ['POST', '/api/account/verify-mode', api.accountVerifyMode],
+  ['POST', '/api/account/redeem', api.accountRedeem],
   ['GET', '/api/app/session', api.appSession],
   ['POST', '/api/app/session/rotate', api.appSessionRotate],
   ['GET', '/api/app/token', api.appGameToken],
+  ['POST', '/api/app/push', api.appPush],
   ['POST', '/api/card-keys/verify', api.verifyCardKey],
   ['POST', '/api/card-keys/redeem', api.redeemCardKey],
   ['POST', '/api/license/renew', api.renew],
@@ -170,12 +175,15 @@ const routes = [
   ['POST', '/api/game/friend/expose', api.gameFriendExpose],
   ['POST', '/api/game/friend/mooch', api.gameFriendMooch],
   ['GET', '/api/game/accounts', api.gameList],
-  ['GET', '/api/game/import-latest', api.gameImportLatest],
   ['POST', '/api/game/accounts', api.gameCreate],
   ['POST', '/api/game/accounts/update', api.gameUpdate],
   ['POST', '/api/game/accounts/delete', api.gameDelete],
   ['POST', '/api/game/accounts/start', api.gameStart],
   ['POST', '/api/game/accounts/stop', api.gameStop],
+  ['GET', '/api/game/provider', api.gameProviderGet],
+  ['POST', '/api/game/provider', api.gameProviderSave],
+  ['POST', '/api/game/provider/test', api.gameProviderTest],
+  ['POST', '/api/game/accounts/refresh-code', api.gameRefreshCode],
   ['GET', '/api/game/settings', api.gameSettings],
   ['POST', '/api/game/settings', api.gameSettingsUpdate],
   ['POST', '/api/admin/accounts/reset-password', api.adminResetPassword],
@@ -235,7 +243,7 @@ activeServer.listen(PORT, HOST, () => {
       }
     }
   }
-  console.log(`账号存储文件：${path.join(__dirname, '..', 'data', 'accounts.json')}`);
+  console.log(`账号存储文件：${path.join(require('./paths').dataDir(), 'accounts.json')}`);
 
   // 把上次处于运行中的游戏账号重新拉起来
   require('./game/manager').bootAutoStart().catch((err) => {

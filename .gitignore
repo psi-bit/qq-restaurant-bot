@@ -14,6 +14,9 @@ config/mail.json
 server/game/frames.json
 .workbuddy/
 
+# 本地备份与验证数据（内含真实会话令牌与 session-secret，严禁入库）
+/.backup/
+
 # 日志
 *.log
 

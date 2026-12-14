@@ -49,6 +49,10 @@ function validateEmail(value) {
 function validatePassword(value, email = '') {
   const password = String(value || '');
   if (!password) return { ok: false, message: '请输入密码' };
+  // 弱口令优先拦：123456 这类即使长度不够，也应该直接告诉用户「过于简单」
+  if (WEAK_PASSWORDS.has(password.toLowerCase())) {
+    return { ok: false, message: '密码过于简单，请换一个' };
+  }
   if (password.length < 8 || password.length > 32) {
     return { ok: false, message: '密码长度需为 8-32 位' };
   }

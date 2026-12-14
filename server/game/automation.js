@@ -8,7 +8,8 @@ const store = require('./store');
 const manager = require('./manager');
 const dishLib = require('./dish');
 
-const DATA_DIR = path.join(__dirname, '..', '..', 'data');
+const { dataDir } = require('../paths');
+const DATA_DIR = dataDir();
 const FILE = path.join(DATA_DIR, 'automation.json');
 const TICK_MS = 15000;
 const HOUR = 60;
@@ -320,6 +321,21 @@ function runtimeOf(accountId) {
   return settingsOf(accountId);
 }
 
+/** 游戏账号被删除：丢掉它的全部自动化配置和在途锁，避免 automation.json 里堆积孤儿数据 */
+function forget(accountId) {
+  const id = String(accountId || '');
+  if (!id) return;
+  let changed = false;
+  if (Object.prototype.hasOwnProperty.call(state, id)) {
+    delete state[id];
+    changed = true;
+  }
+  for (const lock of [...inFlight]) {
+    if (lock.startsWith(`${id}:`)) inFlight.delete(lock);
+  }
+  if (changed) saveState();
+}
+
 module.exports = {
   TASKS,
   fmtMinutes,
@@ -329,4 +345,5 @@ module.exports = {
   runTask,
   start,
   tick,
+  forget,
 };

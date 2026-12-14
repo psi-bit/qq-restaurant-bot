@@ -4,12 +4,15 @@ const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const DATA_DIR = path.join(__dirname, '..', 'data');
+const { dataDir } = require('./paths');
+const DATA_DIR = dataDir();
 const SECRET_FILE = path.join(DATA_DIR, 'session-secret');
 const SESSION_FILE = path.join(DATA_DIR, 'sessions.json');
 const SESSION_TTL = 7 * 24 * 60 * 60 * 1000;
-// App 接入令牌：每次登录会话一个，未来客户端靠它读取该账号的游戏登录令牌
-const APP_TOKEN_PREFIX = 'qrs_';
+// App 接入令牌：每次登录会话一个，16 位纯字母，方便在手机端手输
+const APP_TOKEN_LENGTH = 16;
+const APP_TOKEN_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz';
+const APP_TOKEN_RE = /^[A-Za-z]{16}$/;
 
 if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
 
@@ -47,7 +50,19 @@ function persistSessions() {
 }
 
 function newAppToken() {
-  return APP_TOKEN_PREFIX + crypto.randomBytes(24).toString('base64url');
+  const used = new Set(Object.values(sessions).map((s) => s && s.appToken).filter(Boolean));
+  for (let attempt = 0; attempt < 20; attempt += 1) {
+    let token = '';
+    for (let i = 0; i < APP_TOKEN_LENGTH; i += 1) {
+      token += APP_TOKEN_ALPHABET[crypto.randomInt(APP_TOKEN_ALPHABET.length)];
+    }
+    if (!used.has(token)) return token;
+  }
+  throw new Error('会话令牌生成失败，请重试');
+}
+
+function isValidAppToken(token) {
+  return typeof token === 'string' && APP_TOKEN_RE.test(token);
 }
 
 function createSession(accountId) {
@@ -72,11 +87,11 @@ function getSession(sid) {
   return sessions[sid];
 }
 
-/** 当前会话的 App 接入令牌；旧版会话文件没有该字段时按需补发 */
+/** 当前会话的 App 接入令牌；旧格式（qrs_ 前缀）或缺失时按需重发，旧令牌随即失效 */
 function sessionAppToken(sid) {
   const session = getSession(sid);
   if (!session) return '';
-  if (!session.appToken) {
+  if (!isValidAppToken(session.appToken)) {
     session.appToken = newAppToken();
     persistSessions();
   }
@@ -94,10 +109,10 @@ function rotateAppToken(sid) {
 
 /** 用 App 接入令牌反查会话（供客户端调用，不走网页登录态） */
 function getSessionByAppToken(token) {
-  if (!token || typeof token !== 'string' || !token.startsWith(APP_TOKEN_PREFIX)) return null;
+  if (!isValidAppToken(token)) return null;
   const candidate = Buffer.from(token);
   for (const [sid, session] of Object.entries(sessions)) {
-    if (!session || !session.appToken) continue;
+    if (!session || !isValidAppToken(session.appToken)) continue;
     const expected = Buffer.from(session.appToken);
     if (expected.length !== candidate.length) continue;
     if (!crypto.timingSafeEqual(expected, candidate)) continue;
@@ -122,6 +137,19 @@ function deleteSessionsFor(accountId) {
   let removed = 0;
   for (const [sid, session] of Object.entries(sessions)) {
     if (session && session.sub === accountId) {
+      delete sessions[sid];
+      removed += 1;
+    }
+  }
+  if (removed > 0) persistSessions();
+  return removed;
+}
+
+// 改密码后踢掉其他设备的会话，只保留当前这一个
+function deleteSessionsForExcept(accountId, keepSid) {
+  let removed = 0;
+  for (const [sid, session] of Object.entries(sessions)) {
+    if (session && session.sub === accountId && sid !== keepSid) {
       delete sessions[sid];
       removed += 1;
     }
@@ -180,8 +208,10 @@ module.exports = {
   sessionAppToken,
   rotateAppToken,
   getSessionByAppToken,
+  isValidAppToken,
   deleteSession,
   deleteSessionsFor,
+  deleteSessionsForExcept,
   signToken,
   readToken,
   rateLimit,
