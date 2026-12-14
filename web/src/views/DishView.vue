@@ -242,7 +242,7 @@ onMounted(() => load(false));
                   @error="markBroken(slot.dishId)"
                 />
                 <span v-else-if="slot.dishId" :class="dishTint(slot.dishId)" class="grid h-full w-full place-items-center">
-                  <span class="font-display text-xl font-bold text-foreground/70">{{ (slot.name || '?').slice(0, 1) }}</span>
+                  <span class="text-xl font-bold text-foreground/70">{{ (slot.name || '?').slice(0, 1) }}</span>
                 </span>
                 <span v-else class="font-mono text-[0.625rem] text-muted-foreground">空</span>
               </div>

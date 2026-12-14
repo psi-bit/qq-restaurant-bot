@@ -2,11 +2,20 @@
 import { ref, computed, onMounted, onUnmounted } from 'vue';
 import { Settings2, RefreshCw, Clock3 } from '@lucide/vue';
 import { api } from '../api';
+import Tabs from '../components/ui/Tabs.vue';
+import AccountSettingsView from './AccountSettingsView.vue';
 
 const props = defineProps({
   account: { type: Object, default: () => ({}) },
 });
-const emit = defineEmits(['toast']);
+const emit = defineEmits(['toast', 'account-updated']);
+
+// 顶部两个分区：基础设置沿用原来的自动化界面，账号设置管密码、免验证登录与卡密续费
+const SECTION_TABS = [
+  { value: 'basic', label: '基础设置' },
+  { value: 'account', label: '账号设置' },
+];
+const section = ref('basic');
 
 const GROUPS = [
   { key: 'general', title: '总设置' },
@@ -114,13 +123,26 @@ const enabledCount = computed(() => tasks.value.filter((t) => on(t.key)).length)
 onMounted(() => {
   load(false);
   // 只刷新运行状态与最近一次检测结果，不覆盖用户正在输入的间隔
-  timer = setInterval(() => { if (!Object.keys(saving.value).some((k) => saving.value[k])) load(true); }, 30000);
+  timer = setInterval(() => {
+    if (section.value !== 'basic') return;
+    if (!Object.keys(saving.value).some((k) => saving.value[k])) load(true);
+  }, 30000);
 });
 onUnmounted(() => { if (timer) clearInterval(timer); timer = null; });
 </script>
 
 <template>
   <div class="flex min-w-0 flex-col gap-3">
+    <Tabs v-model="section" :tabs="SECTION_TABS" />
+
+    <AccountSettingsView
+      v-if="section === 'account'"
+      :account="account"
+      @toast="emit('toast', $event)"
+      @account-updated="emit('account-updated')"
+    />
+
+    <template v-else>
     <!-- 顶部状态条：设置按当前查看的游戏账号生效 -->
     <div class="flex flex-wrap items-center justify-between gap-2 border border-border bg-card px-4 py-2.5">
       <span class="flex items-center gap-1.5 text-xs font-semibold">
@@ -167,7 +189,7 @@ onUnmounted(() => { if (timer) clearInterval(timer); timer = null; });
                     :max="t.maxMinutes"
                     step="1"
                     :disabled="Boolean(saving[t.key])"
-                    class="w-20 border border-border bg-background px-2 py-1 font-mono text-[0.625rem] tabular-nums outline-none focus:border-ink disabled:opacity-50"
+                    class="w-20 border border-border bg-background px-2 py-1 font-mono text-[0.625rem] tabular-nums outline-none focus:border-primary disabled:opacity-50"
                     @change="commitInterval(t)"
                     @keyup.enter="commitInterval(t)"
                   />
@@ -226,7 +248,7 @@ onUnmounted(() => { if (timer) clearInterval(timer); timer = null; });
                     :max="t.maxMinutes"
                     step="1"
                     :disabled="Boolean(saving[t.key])"
-                    class="w-20 border border-border bg-background px-2 py-1 font-mono text-[0.625rem] tabular-nums outline-none focus:border-ink disabled:opacity-50"
+                    class="w-20 border border-border bg-background px-2 py-1 font-mono text-[0.625rem] tabular-nums outline-none focus:border-primary disabled:opacity-50"
                     @change="commitInterval(t)"
                     @keyup.enter="commitInterval(t)"
                   />
@@ -260,5 +282,6 @@ onUnmounted(() => { if (timer) clearInterval(timer); timer = null; });
         </section>
       </div>
     </div>
+    </template>
   </div>
 </template>

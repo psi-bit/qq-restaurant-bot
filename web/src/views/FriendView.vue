@@ -121,7 +121,7 @@ onMounted(() => load(false));
           type="button"
           class="flex items-center gap-1.5 border px-3 py-1.5 text-xs font-semibold transition-colors duration-200 ease-out-quart"
           :class="tab === t.id
-            ? 'border-ink bg-ink text-background'
+            ? 'border-primary bg-primary text-white'
             : 'border-border bg-transparent text-muted-foreground hover:bg-muted'"
           @click="switchTab(t.id)"
         >
@@ -160,7 +160,7 @@ onMounted(() => load(false));
           :key="s.id"
           type="button"
           class="border px-2.5 py-1 text-[0.6875rem] transition-colors duration-200 ease-out-quart"
-          :class="sort === s.id ? 'border-ink bg-ink text-background' : 'border-border bg-card text-muted-foreground hover:bg-muted'"
+          :class="sort === s.id ? 'border-primary bg-primary text-white' : 'border-border bg-card text-muted-foreground hover:bg-muted'"
           @click="sort = s.id"
         >
           {{ s.label }}

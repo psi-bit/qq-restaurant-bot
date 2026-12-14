@@ -9,12 +9,14 @@ import {
   TrendingUp, ChefHat, ScrollText, ListFilter, CircleX, CircleAlert,
   Minus, Plus,
   KeyRound, Copy, Eye, EyeOff, RotateCcw, Smartphone,
+  UtensilsCrossed, Menu, LogOut,
 } from '@lucide/vue';
 import Card from '../components/ui/Card.vue';
 import Badge from '../components/ui/Badge.vue';
 import Button from '../components/ui/Button.vue';
 import Tooltip from '../components/ui/Tooltip.vue';
 import Modal from '../components/ui/Modal.vue';
+import Alert from '../components/ui/Alert.vue';
 import { api } from '../api';
 import SpotlightCard from '../components/magic/SpotlightCard.vue';
 import CardKeysView from './CardKeysView.vue';
@@ -31,21 +33,44 @@ import SettingsView from './SettingsView.vue';
 const props = defineProps({
   account: { type: Object, default: () => ({}) },
 });
-const emit = defineEmits(['toast']);
+const emit = defineEmits(['toast', 'account-updated', 'logout']);
+
+/** 窄屏抽屉开关：≤980px 时侧栏收起为抽屉 */
+const mobileOpen = ref(false);
+const avatarText = computed(() => String(props.account.email || '?').trim().charAt(0).toUpperCase() || '?');
 
 const icon = ref(null);
 const ease = [0.165, 0.84, 0.44, 1];
 
 /* ------------------------- 游戏资源（令牌维持登录） ------------------------- */
-const game = ref({
-  status: 'idle', gold: null, coupon: null, playerName: '', level: null,
-  exp: null, expMax: null, expPercent: null, avatarUrl: '',
-  goldPerSecond: null, gourmet: null, items: {}, logs: [], decor: null, upgradeCoin: null,
-  updatedAt: null, lastError: '',
-});
+/** 默认态：没有任何游戏账号时主页必须显示的样子（空白头像 + 全空数据） */
+function defaultGame() {
+  return {
+    status: 'idle', gold: null, coupon: null, playerName: '', level: null,
+    exp: null, expMax: null, expPercent: null, avatarUrl: '',
+    goldPerSecond: null, gourmet: null, items: {}, logs: [], decor: null, upgradeCoin: null,
+    updatedAt: null, lastError: '',
+  };
+}
+
+const game = ref(defaultGame());
+/** 名下已无游戏账号（服务端 403）。此时主页只显示默认态，不再展示任何残留数据 */
+const noGameAccount = ref(false);
 const avatarBroken = ref(false);
 const gameLoading = ref(false);
+/** 请求在途时又有刷新请求：记下来，等当前请求结束后补一次，避免删号后停在旧数据 */
+let gameReloadPending = false;
 let gameTimer = null;
+
+/** 清空全部游戏侧残留状态，回到默认态 */
+function resetGame() {
+  game.value = defaultGame();
+  avatarBroken.value = false;
+  noGameAccount.value = true;
+  gourmetUsing.value = 0;
+  batchTarget.value = null;
+  batchUsing.value = false;
+}
 
 const GAME_STATUS = {
   idle: '未连接',
@@ -297,6 +322,7 @@ function applyGame(data) {
   if (!data || typeof data !== 'object') return;
   const nextAvatar = data.avatarUrl || '';
   if (nextAvatar !== game.value.avatarUrl) avatarBroken.value = false;
+  noGameAccount.value = false;
   game.value = {
     status: data.status || 'idle',
     gold: data.gold ?? null,
@@ -319,16 +345,32 @@ function applyGame(data) {
 }
 
 async function loadGame(manual = false) {
-  if (gameLoading.value) return;
+  // 请求在途时不并发拉取，但必须记下来补一次：
+  // 否则「删号后立刻刷新」会被正在跑的 30 秒轮询挡掉，主页一直停在已删账号的旧数据上
+  if (gameLoading.value) {
+    gameReloadPending = true;
+    return;
+  }
   gameLoading.value = true;
   const { status, data } = await api('/api/game/resources', { auth: true });
   gameLoading.value = false;
+
   if (status === 200 && data.ok) {
     applyGame(data);
     if (manual) emit('toast', { message: '游戏资源已刷新' });
-    return;
+  } else if (status === 403) {
+    // 名下已无游戏账号：必须清空残留的头像、等级、金币，回到默认态。
+    // 以前这里直接 return，删号后主页会一直显示已删账号的缓存数据。
+    resetGame();
+    if (manual) emit('toast', { message: data.message || '名下还没有游戏账号' });
+  } else if (manual) {
+    emit('toast', { message: data.message || '读取游戏资源失败', error: true });
   }
-  if (manual) emit('toast', { message: data.message || '读取游戏资源失败', error: true });
+
+  if (gameReloadPending) {
+    gameReloadPending = false;
+    loadGame();
+  }
 }
 
 function goAccounts() {
@@ -439,6 +481,7 @@ function selectNav(item) {
     return;
   }
   activeNav.value = item.id;
+  mobileOpen.value = false;
   // 主页数据挂在 HomeView 自身（组件常驻，切页不重建），必须切回来时立刻重拉，
   // 否则会停留在上次进入时的等级/经验/金币快照，要等 30 秒轮询或 F5 才更新
   if (item.id === 'home') loadGame();
@@ -555,135 +598,138 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <main class="mx-auto my-8 w-[calc(100%-32px)] sm:w-[calc(100%-64px)] max-w-[1680px]">
-    <div class="grid items-start gap-6 lg:grid-cols-[340px_minmax(0,1fr)] xl:grid-cols-[380px_minmax(0,1fr)]">
-      <aside class="min-w-0 space-y-5">
-        <motion.div :initial="{ opacity: 0, y: 12 }" :animate="{ opacity: 1, y: 0 }" :transition="{ duration: 0.4, ease }">
-          <SpotlightCard>
-            <Card class="shadow-hard">
-              <div class="flex items-center gap-4">
-                <div class="relative h-[76px] w-[76px] shrink-0 overflow-hidden border border-border bg-butter">
-                  <span class="absolute inset-0 grid place-items-center font-display text-4xl text-ink">餐</span>
-                  <img ref="icon" src="/assets/assistant-icon.png" alt="QQ经典餐厅智能助手图标" class="absolute inset-0 h-full w-full object-cover" @error="hideIcon">
-                </div>
-                <div class="min-w-0">
-                  <h2 class="font-display text-xl font-bold leading-snug">QQ经典餐厅<br>智能助手</h2>
-                  <Tooltip>
-                    <p class="mt-2 inline-flex cursor-help items-center gap-1.5 font-mono text-[0.6875rem] text-muted-foreground">
-                      <CircleCheck class="h-3.5 w-3.5 text-success" /> 在线 · 待命中
-                    </p>
-                    <template #content>助手服务已就绪</template>
-                  </Tooltip>
-                </div>
-              </div>
-            </Card>
-          </SpotlightCard>
-        </motion.div>
+  <div class="shell" :class="{ 'mobile-open': mobileOpen }">
+    <!-- ───────────── 侧栏 ───────────── -->
+    <aside class="sidebar">
+      <div class="sidebar-card brand-card">
+        <span class="brand-icon"><UtensilsCrossed class="h-5 w-5" :stroke-width="2" /></span>
+        <span class="brand-copy">
+          <strong>代号：餐厅</strong>
+          <small>辅助控制台</small>
+        </span>
+        <button type="button" class="mobile-close" aria-label="关闭菜单" @click="mobileOpen = false">×</button>
+      </div>
 
-        <motion.div :initial="{ opacity: 0, y: 12 }" :animate="{ opacity: 1, y: 0 }" :transition="{ duration: 0.4, delay: 0.06, ease }">
-          <Card class="border-t-2 border-t-ink">
-            <span class="font-mono text-[0.6875rem] font-bold uppercase tracking-[0.14em] text-muted-foreground">当前账号</span>
-            <p class="mt-2 break-all font-mono text-sm font-semibold">{{ account.email || '—' }}</p>
-            <div class="mt-3 flex flex-wrap gap-2">
-              <Badge>{{ roleLabel }}</Badge>
-              <Badge variant="quiet">{{ statusLabel }}</Badge>
-            </div>
-            <dl class="mt-5 space-y-3 border-t border-border pt-4 text-sm">
-              <div class="flex items-start justify-between gap-3">
-                <dt class="flex items-center gap-2 text-muted-foreground"><CalendarDays class="h-4 w-4" /> 网页账号有效期</dt>
-                <dd class="font-mono font-semibold font-tabular">{{ expiry }}</dd>
-              </div>
-              <div class="flex items-start justify-between gap-3">
-                <dt class="flex shrink-0 items-center gap-2 text-muted-foreground"><Gauge class="h-4 w-4 shrink-0" /> 游戏账号额度</dt>
-                <dd class="min-w-0 text-right">
-                  <span class="block font-mono font-semibold font-tabular">{{ quotaTotal }}{{ quotaTotal === '∞' ? '' : ' 个' }}</span>
-                  <span class="mt-0.5 block font-mono text-[0.625rem] leading-relaxed text-muted-foreground">{{ quotaBreakdown }}</span>
-                  <span v-if="quotaExpiry" class="block font-mono text-[0.625rem] leading-relaxed text-muted-foreground">{{ quotaExpiry }}</span>
-                </dd>
-              </div>
-            </dl>
-          </Card>
-        </motion.div>
+      <div class="sidebar-card user-card">
+        <span class="avatar">{{ avatarText }}</span>
+        <span class="user-copy">
+          <strong>{{ account.email || '—' }}</strong>
+          <small>
+            <span class="status-dot online"></span>
+            {{ roleLabel }} · {{ statusLabel }}
+          </small>
+        </span>
+      </div>
 
-        <nav class="border border-border bg-card" aria-label="主导航">
+      <nav class="sidebar-card nav-card" aria-label="主导航">
+        <div class="nav-scroll">
           <div v-for="group in navGroups" :key="group.label">
-            <div class="border-b border-border bg-muted px-4 py-2 font-mono text-[0.625rem] font-bold uppercase tracking-[0.14em] text-muted-foreground">
-              {{ group.label }}
-            </div>
+            <div class="nav-label">{{ group.label }}</div>
             <button
               v-for="item in group.items"
               :key="item.id"
               type="button"
-              class="flex w-full items-center gap-3 border-b border-border px-4 py-2.5 text-left text-sm transition-colors duration-200 ease-out-quart last:border-b-0"
-              :class="activeNav === item.id ? 'bg-ink font-semibold text-background' : 'hover:bg-muted'"
+              class="nav-link"
+              :class="{ 'is-active': activeNav === item.id }"
               :aria-current="activeNav === item.id ? 'page' : undefined"
               @click="selectNav(item)"
             >
-              <component :is="item.icon" class="h-4 w-4 shrink-0" :stroke-width="1.8" />
-              {{ item.label }}
-              <span v-if="!BUILT_PAGES.includes(item.id) && activeNav !== item.id" class="ml-auto font-mono text-[0.625rem] text-muted-foreground">待接入</span>
+              <span class="nav-icon"><component :is="item.icon" class="h-4 w-4" :stroke-width="2" /></span>
+              <span class="nav-text">{{ item.label }}</span>
+              <span v-if="!BUILT_PAGES.includes(item.id) && activeNav !== item.id" class="nav-tag">待接入</span>
             </button>
           </div>
-        </nav>
+        </div>
+      </nav>
 
-        <motion.div :initial="{ opacity: 0, y: 12 }" :animate="{ opacity: 1, y: 0 }" :transition="{ duration: 0.4, delay: 0.12, ease }">
-          <Card class="border-t-2 border-t-ink">
-            <div class="flex items-center justify-between gap-2">
-              <span class="font-mono text-[0.6875rem] font-bold uppercase tracking-[0.14em] text-muted-foreground">APP 会话令牌</span>
-              <Smartphone class="h-4 w-4 shrink-0 text-muted-foreground" :stroke-width="1.8" />
+      <div class="sidebar-card footer-card">
+        <div class="service-state">
+          <span class="service-icon"><CircleCheck class="h-3.5 w-3.5" :stroke-width="2.2" /></span>
+          <div>
+            <strong class="text-xs">服务正常</strong>
+            <small class="text-[10.5px] text-muted-foreground">许可 {{ expiry }} · 额度 {{ quotaTotal }}</small>
+          </div>
+        </div>
+
+        <div class="mt-2.5 border-t border-border pt-2.5">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-[10.5px] font-bold tracking-[0.08em] text-muted-foreground">APP 会话令牌</span>
+            <Smartphone class="h-3.5 w-3.5 shrink-0 text-muted-foreground" :stroke-width="1.8" />
+          </div>
+
+          <div class="mt-1.5 flex items-center gap-1.5 rounded-[9px] border border-border bg-muted px-2.5 py-1.5">
+            <KeyRound class="h-3 w-3 shrink-0 text-muted-foreground" :stroke-width="1.8" />
+            <code class="min-w-0 flex-1 break-all font-mono text-[10.5px] leading-relaxed">{{ appTokenText }}</code>
+            <button
+              type="button"
+              class="shrink-0 text-muted-foreground transition-colors hover:text-foreground"
+              :aria-label="appTokenShown ? '隐藏令牌' : '显示令牌'"
+              @click="appTokenShown = !appTokenShown"
+            >
+              <component :is="appTokenShown ? EyeOff : Eye" class="h-3 w-3" :stroke-width="1.8" />
+            </button>
+            <button type="button" class="shrink-0 text-muted-foreground transition-colors hover:text-foreground" aria-label="复制令牌" @click="copyAppToken">
+              <Copy class="h-3 w-3" :stroke-width="1.8" />
+            </button>
+          </div>
+
+          <div class="mt-2 flex gap-2">
+            <Button variant="outline" size="sm" class="flex-1" :loading="appTokenBusy" @click="rotateAppToken">
+              <RotateCcw class="h-3 w-3" /> 重置令牌
+            </Button>
+          </div>
+
+          <dl class="mt-2 space-y-1 border-t border-border pt-2 text-[10.5px]">
+            <div class="flex items-start justify-between gap-2">
+              <dt class="text-muted-foreground">有效期至</dt>
+              <dd class="font-mono font-semibold tabular-nums">{{ appTokenExpiry || '—' }}</dd>
             </div>
-            <p class="mt-2 text-xs leading-relaxed text-muted-foreground">
-              本次登录会话的接入令牌。客户端凭它从下方接口读取名下游戏账号的令牌信息。
+            <div class="flex items-start justify-between gap-2">
+              <dt class="text-muted-foreground">可读取账号</dt>
+              <dd class="font-mono font-semibold tabular-nums">{{ appSessionInfo?.gameAccountCount ?? '—' }} 个</dd>
+            </div>
+          </dl>
+
+          <div class="mt-2 border-t border-border pt-2">
+            <span class="text-[10px] font-bold tracking-[0.08em] text-muted-foreground">客户端接口 · GET</span>
+            <div class="mt-1 flex items-start gap-1.5">
+              <code class="min-w-0 flex-1 break-all font-mono text-[10px] leading-relaxed">{{ appSessionInfo?.endpoint || '—' }}</code>
+              <button type="button" class="shrink-0 text-muted-foreground transition-colors hover:text-foreground" aria-label="复制接口地址" @click="copyAppEndpoint">
+                <Copy class="h-3 w-3" :stroke-width="1.8" />
+              </button>
+            </div>
+            <p class="mt-1.5 text-[10px] leading-relaxed text-muted-foreground">
+              请求头 X-App-Token: &lt;会话令牌&gt;。退出、封禁或重置后旧令牌立即失效。
             </p>
+          </div>
+        </div>
+      </div>
+    </aside>
 
-            <div class="mt-3 flex items-center gap-2 border border-border bg-muted px-3 py-2">
-              <KeyRound class="h-3.5 w-3.5 shrink-0 text-muted-foreground" :stroke-width="1.8" />
-              <code class="min-w-0 flex-1 break-all font-mono text-[0.6875rem] leading-relaxed">{{ appTokenText }}</code>
-              <button
-                type="button"
-                class="shrink-0 text-muted-foreground transition-colors hover:text-foreground"
-                :aria-label="appTokenShown ? '隐藏令牌' : '显示令牌'"
-                @click="appTokenShown = !appTokenShown"
-              >
-                <component :is="appTokenShown ? EyeOff : Eye" class="h-3.5 w-3.5" :stroke-width="1.8" />
-              </button>
-              <button type="button" class="shrink-0 text-muted-foreground transition-colors hover:text-foreground" aria-label="复制令牌" @click="copyAppToken">
-                <Copy class="h-3.5 w-3.5" :stroke-width="1.8" />
-              </button>
-            </div>
+    <button type="button" class="mobile-mask" aria-label="关闭菜单" @click="mobileOpen = false"></button>
 
-            <div class="mt-2 flex gap-2">
-              <Button variant="outline" size="sm" class="flex-1" :loading="appTokenBusy" @click="rotateAppToken">
-                <RotateCcw class="h-3.5 w-3.5" /> 重置令牌
-              </Button>
-            </div>
+    <!-- ───────────── 主区 ───────────── -->
+    <div class="main-col">
+      <header class="topbar">
+        <button type="button" class="menu-button" aria-label="打开菜单" @click="mobileOpen = true">
+          <Menu class="h-4 w-4" />
+        </button>
+        <div class="page-heading">
+          <small>{{ isHome ? 'OVERVIEW' : 'MODULE' }}</small>
+          <strong>{{ isHome ? '经营概览' : activeModule.label }}</strong>
+        </div>
+        <div class="topbar-right">
+          <span class="service-pill">
+            <span class="status-dot" :class="game.status === 'online' ? 'online' : ''"></span>
+            {{ gameStatusText }}
+          </span>
+          <Button variant="outline" size="sm" @click="emit('logout')">
+            <LogOut class="h-3.5 w-3.5" /> 退出
+          </Button>
+        </div>
+      </header>
 
-            <dl class="mt-3 space-y-1.5 border-t border-border pt-3 text-[0.6875rem]">
-              <div class="flex items-start justify-between gap-3">
-                <dt class="text-muted-foreground">有效期至</dt>
-                <dd class="font-mono font-semibold font-tabular">{{ appTokenExpiry || '—' }}</dd>
-              </div>
-              <div class="flex items-start justify-between gap-3">
-                <dt class="text-muted-foreground">可读取的游戏账号</dt>
-                <dd class="font-mono font-semibold font-tabular">{{ appSessionInfo?.gameAccountCount ?? '—' }} 个</dd>
-              </div>
-            </dl>
-
-            <div class="mt-3 border-t border-border pt-3">
-              <span class="font-mono text-[0.625rem] font-bold uppercase tracking-[0.12em] text-muted-foreground">客户端接口 · GET</span>
-              <div class="mt-1.5 flex items-start gap-2">
-                <code class="min-w-0 flex-1 break-all font-mono text-[0.625rem] leading-relaxed">{{ appSessionInfo?.endpoint || '—' }}</code>
-                <button type="button" class="shrink-0 text-muted-foreground transition-colors hover:text-foreground" aria-label="复制接口地址" @click="copyAppEndpoint">
-                  <Copy class="h-3.5 w-3.5" :stroke-width="1.8" />
-                </button>
-              </div>
-              <p class="mt-2 text-[0.625rem] leading-relaxed text-muted-foreground">
-                请求头 X-App-Token: &lt;会话令牌&gt;。退出登录、账号封禁或重置后旧令牌立即失效。
-              </p>
-            </div>
-          </Card>
-        </motion.div>
-      </aside>
+      <div class="content">
 
       <CardKeysView
         :key="accountEpoch"
@@ -754,26 +800,22 @@ onUnmounted(() => {
         v-else-if="activeNav === 'settings'"
         :account="account"
         @toast="forwardToast"
+        @account-updated="emit('account-updated')"
       />
 
       <motion.section
         v-else
-        class="min-w-0 border border-border bg-card"
+        class="min-w-0 surface p-5"
         :initial="{ opacity: 0, y: 12 }"
         :animate="{ opacity: 1, y: 0 }"
         :transition="{ duration: 0.4, delay: 0.12, ease }"
       >
-        <header class="flex items-center justify-between border-b border-border px-5 py-3.5">
-          <span class="text-sm font-semibold">{{ isHome ? '工作台' : activeModule.label }}</span>
-          <span class="font-mono text-xs text-muted-foreground">SLOT / 01</span>
-        </header>
-
-        <div class="p-5">
+        <div>
                     <template v-if="isHome">
             <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
-              <div class="flex items-center gap-2 font-mono text-[0.625rem] text-muted-foreground">
+              <div class="flex items-center gap-2 text-[11px] text-muted-foreground">
                 <span class="inline-flex items-center gap-1.5">
-                  <span class="h-1.5 w-1.5" :class="gameStatusDot"></span>
+                  <span class="status-dot" :class="game.status === 'online' ? 'online' : (game.status === 'error' || game.status === 'offline' ? 'error' : '')"></span>
                   {{ gameStatusText }}
                 </span>
                 <span class="text-border">·</span>
@@ -791,12 +833,20 @@ onUnmounted(() => {
               </div>
             </div>
 
+            <Alert v-if="noGameAccount" variant="info" class="mb-3">
+              <template #icon><CircleUserRound class="mt-0.5 h-4 w-4 shrink-0" /></template>
+              <span class="flex flex-wrap items-center gap-x-3 gap-y-2">
+                名下还没有游戏账号，下面显示的是默认空数据。
+                <button type="button" class="text-link" @click="goAccounts">去添加账号</button>
+              </span>
+            </Alert>
+
             <!-- 上排：玩家 / 货币 / 大胃王 -->
             <div class="grid gap-3 lg:grid-cols-[1.35fr_1fr_1fr]">
               <!-- 玩家卡片：头像 + 等级 + 经验进度条 + 装修等级 -->
-              <div class="flex flex-col border border-border bg-muted/30 p-4">
+              <div class="flex flex-col rounded-md border border-border bg-muted/50 p-4">
               <div class="flex gap-4">
-                <div class="grid h-[4.5rem] w-[4.5rem] shrink-0 place-items-center overflow-hidden border border-border bg-muted/50">
+                <div class="grid h-[4.5rem] w-[4.5rem] shrink-0 place-items-center overflow-hidden rounded-md bg-muted">
                   <img
                     v-if="game.avatarUrl && !avatarBroken"
                     :src="game.avatarUrl"
@@ -809,30 +859,30 @@ onUnmounted(() => {
                 </div>
 
                 <div class="min-w-0 flex-1">
-                  <span class="block truncate font-mono text-[0.625rem] uppercase tracking-[0.1em] text-muted-foreground">
+                  <span class="block truncate text-[11px] font-semibold text-muted-foreground">
                     {{ game.playerName || '未连接' }}
                   </span>
 
                   <div class="mt-1.5 flex items-end justify-between gap-2">
-                    <span class="font-display text-lg font-bold leading-none">Lv.{{ game.level ?? '—' }}</span>
-                    <span class="text-right font-mono text-[0.6875rem] leading-none tabular-nums text-muted-foreground">
+                    <span class="text-lg font-extrabold leading-none">Lv.{{ game.level ?? '—' }}</span>
+                    <span class="text-right text-[11px] leading-none tabular-nums text-muted-foreground">
                       {{ expText }}
-                      <span class="ml-1 text-foreground">{{ expPercentText }}</span>
+                      <span class="ml-1 font-bold text-primary">{{ expPercentText }}</span>
                     </span>
                   </div>
 
-                  <div class="relative mt-2 h-2.5 w-full overflow-hidden border border-border/70 bg-muted">
+                  <div class="relative mt-2 h-2 w-full overflow-hidden rounded-full bg-muted">
                     <div
                       class="absolute inset-0 exp-gradient"
                       :style="{ clipPath: `inset(0 ${100 - expPercent}% 0 0)` }"
                     ></div>
                   </div>
 
-                  <div class="mt-2 flex items-center gap-1.5 font-mono text-[0.625rem] text-muted-foreground">
-                    <TrendingUp class="h-3 w-3 text-accent" :stroke-width="1.8" />
+                  <div class="mt-2 flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                    <TrendingUp class="h-3 w-3 text-primary" :stroke-width="1.8" />
                     当前升级速度
                     <span class="font-bold text-foreground">{{ speedText }}</span>
-                    <span v-if="expUpgradable" class="ml-auto border border-accent/60 px-1.5 py-0.5 text-[0.5625rem] font-bold text-accent">
+                    <span v-if="expUpgradable" class="ml-auto rounded-full bg-accent/15 px-2 py-0.5 text-[10px] font-bold text-accent">
                       可升级
                     </span>
                   </div>
@@ -840,21 +890,21 @@ onUnmounted(() => {
               </div>
 
                 <!-- 装修等级：与上方等级同格式 -->
-                <div class="mt-3 border-t border-border/70 pt-3">
+                <div class="mt-3 border-t border-border pt-3">
                   <div class="flex items-end justify-between gap-2">
                     <span class="flex items-baseline gap-1.5">
-                      <span class="font-mono text-[0.625rem] uppercase tracking-[0.1em] text-muted-foreground">装修</span>
-                      <span class="font-display text-lg font-bold leading-none">
+                      <span class="text-[11px] font-semibold text-muted-foreground">装修</span>
+                      <span class="text-lg font-extrabold leading-none">
                         Lv.{{ game.decor && game.decor.level != null ? game.decor.level : '—' }}
                       </span>
                     </span>
-                    <span class="text-right font-mono text-[0.6875rem] leading-none tabular-nums text-muted-foreground">
+                    <span class="text-right text-[11px] leading-none tabular-nums text-muted-foreground">
                       {{ decorText }}
-                      <span class="ml-1 text-foreground">{{ decorPercentText }}</span>
+                      <span class="ml-1 font-bold text-warning">{{ decorPercentText }}</span>
                     </span>
                   </div>
 
-                  <div class="relative mt-2 h-2.5 w-full overflow-hidden border border-border/70 bg-muted">
+                  <div class="relative mt-2 h-2 w-full overflow-hidden rounded-full bg-muted">
                     <div
                       class="absolute inset-0 exp-gradient"
                       :style="{ clipPath: `inset(0 ${100 - decorPercent}% 0 0)` }"
@@ -864,34 +914,34 @@ onUnmounted(() => {
               </div>
 
               <!-- 货币卡片 -->
-              <div class="border border-border bg-muted/30 p-4">
-                <span class="flex items-center gap-1.5 font-mono text-[0.625rem] font-bold uppercase tracking-[0.1em] text-muted-foreground">
-                  <Coins class="h-3.5 w-3.5" :stroke-width="1.8" /> 货币
+              <div class="rounded-md border border-border bg-muted/50 p-4">
+                <span class="flex items-center gap-1.5 text-[11px] font-bold text-muted-foreground">
+                  <Coins class="h-3.5 w-3.5 text-warning" :stroke-width="1.8" /> 货币
                 </span>
                 <div class="mt-3 space-y-2.5">
                   <div class="flex items-baseline justify-between gap-2">
                     <span class="flex items-center gap-1.5 text-xs text-muted-foreground">
                       <Coins class="h-3.5 w-3.5" :stroke-width="1.6" /> 金币
                     </span>
-                    <span class="font-display text-2xl font-bold leading-none tabular-nums">{{ fmtNumber(game.gold) }}</span>
+                    <span class="metric-value text-[#d97706]">{{ fmtNumber(game.gold) }}</span>
                   </div>
                   <div class="h-px bg-border"></div>
                   <div class="flex items-baseline justify-between gap-2">
                     <span class="flex items-center gap-1.5 text-xs text-muted-foreground">
                       <Gem class="h-3.5 w-3.5" :stroke-width="1.6" /> 点券
                     </span>
-                    <span class="font-display text-2xl font-bold leading-none tabular-nums">{{ fmtNumber(game.coupon) }}</span>
+                    <span class="metric-value text-primary">{{ fmtNumber(game.coupon) }}</span>
                   </div>
                 </div>
               </div>
 
               <!-- 大胃王卡片：每种数量 + 使用 -->
-              <div class="flex flex-col border border-border bg-muted/30 p-4">
+              <div class="flex flex-col rounded-md border border-border bg-muted/50 p-4">
                 <div class="flex items-center justify-between gap-2">
-                  <span class="flex items-center gap-1.5 font-mono text-[0.625rem] font-bold uppercase tracking-[0.1em] text-muted-foreground">
-                    <ChefHat class="h-3.5 w-3.5" :stroke-width="1.8" /> 大胃王
+                  <span class="flex items-center gap-1.5 text-[11px] font-bold text-muted-foreground">
+                    <ChefHat class="h-3.5 w-3.5 text-success" :stroke-width="1.8" /> 大胃王
                   </span>
-                  <span class="font-mono text-[0.625rem] text-muted-foreground">
+                  <span class="text-[11px] text-muted-foreground">
                     合计 <span class="font-bold text-foreground tabular-nums">{{ gourmetTotal }}</span>
                   </span>
                 </div>
@@ -900,10 +950,10 @@ onUnmounted(() => {
                   <div
                     v-for="row in gourmetRows"
                     :key="row.id"
-                    class="flex items-center gap-2 border border-border/70 bg-card px-2 py-1"
+                    class="flex items-center gap-2 rounded-[9px] border border-border bg-card px-2.5 py-1.5"
                   >
-                    <span class="min-w-0 flex-1 truncate text-[0.6875rem]">{{ row.name }}</span>
-                    <span class="font-mono text-[0.6875rem] font-bold tabular-nums">{{ row.count }}</span>
+                    <span class="min-w-0 flex-1 truncate text-[11px]">{{ row.name }}</span>
+                    <span class="text-[11px] font-bold tabular-nums">{{ row.count }}</span>
                     <div class="flex shrink-0 items-center gap-1">
                       <Button
                         size="sm"
@@ -930,20 +980,20 @@ onUnmounted(() => {
             </div>
 
             <!-- 下排：运行日志 -->
-            <div class="mt-3 border border-border bg-card">
+            <div class="mt-3 overflow-hidden rounded-md border border-border bg-card">
               <header class="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-2.5">
                 <div class="flex items-center gap-2">
-                  <ScrollText class="h-4 w-4 text-accent" :stroke-width="1.8" />
-                  <span class="text-sm font-semibold">运行日志</span>
-                  <span class="font-mono text-[0.625rem] text-muted-foreground">{{ filteredLogs.length }} 条</span>
+                  <ScrollText class="h-4 w-4 text-primary" :stroke-width="1.8" />
+                  <span class="text-sm font-bold">运行日志</span>
+                  <span class="pill">{{ filteredLogs.length }} 条</span>
                 </div>
                 <div class="flex items-center gap-1">
                   <ListFilter class="mr-1 h-3.5 w-3.5 text-muted-foreground" :stroke-width="1.8" />
                   <button
                     v-for="item in LOG_FILTERS"
                     :key="item.value"
-                    class="border px-2 py-1 font-mono text-[0.625rem] transition-colors"
-                    :class="logFilter === item.value ? 'border-ink bg-ink text-background' : 'border-border text-muted-foreground hover:bg-muted'"
+                    class="rounded-full px-2.5 py-1 text-[11px] font-semibold transition-colors"
+                    :class="logFilter === item.value ? 'bg-primary text-white' : 'bg-muted text-muted-foreground hover:text-foreground'"
                     @click="logFilter = item.value"
                   >
                     {{ item.label }}
@@ -961,8 +1011,8 @@ onUnmounted(() => {
                   :key="log.id"
                   class="flex items-start gap-2 border-b border-border/60 py-1.5 last:border-0"
                 >
-                  <span class="mt-1.5 h-1.5 w-1.5 shrink-0" :class="levelDot(log.level)"></span>
-                  <span class="shrink-0 font-mono text-[0.625rem] leading-5 text-muted-foreground">{{ logTime(log.at) }}</span>
+                  <span class="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full" :class="levelDot(log.level)"></span>
+                  <span class="shrink-0 font-mono text-[10.5px] leading-5 text-muted-foreground">{{ logTime(log.at) }}</span>
                   <span class="min-w-0 flex-1 text-xs leading-5" :class="levelText(log.level)">{{ log.message }}</span>
                 </div>
               </div>
@@ -970,10 +1020,10 @@ onUnmounted(() => {
           </template>
 
           <div v-else class="flex min-h-[520px] flex-col items-center justify-center text-center">
-            <div class="grid h-16 w-16 place-items-center border border-ink bg-butter">
-              <component :is="activeModule.icon" class="h-7 w-7 text-ink" :stroke-width="1.6" />
+            <div class="grid h-16 w-16 place-items-center rounded-lg bg-primary/10">
+              <component :is="activeModule.icon" class="h-7 w-7 text-primary" :stroke-width="1.8" />
             </div>
-            <h2 class="mt-5 font-display text-3xl font-bold">{{ activeModule.label }}</h2>
+            <h2 class="mt-5 text-2xl font-extrabold">{{ activeModule.label }}</h2>
             <p class="mt-2 max-w-sm text-sm leading-relaxed text-muted-foreground">
               该分类入口已建好，页面内容正在制作中。后续功能将接入这里。
             </p>
@@ -983,7 +1033,9 @@ onUnmounted(() => {
           </div>
         </div>
       </motion.section>
+      </div>
     </div>
+
     <!-- 批量使用弹框 -->
     <Modal
       :open="Boolean(batchTarget)"
@@ -997,7 +1049,7 @@ onUnmounted(() => {
           <label class="mb-1.5 block font-mono text-[0.625rem] font-bold uppercase tracking-[0.1em] text-muted-foreground">
             使用数量
           </label>
-          <div class="flex items-stretch border border-ink bg-card">
+          <div class="flex items-stretch overflow-hidden rounded-[10px] border border-border bg-card">
             <button
               type="button"
               class="h-10 shrink-0 border-r border-border px-2 font-mono text-[0.625rem] font-bold text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-40"
@@ -1045,13 +1097,13 @@ onUnmounted(() => {
               MAX
             </button>
           </div>
-          <p class="mt-2 font-mono text-[0.625rem] text-muted-foreground">
+          <p class="mt-2 text-[11px] text-muted-foreground">
             滚轮上下滑动可增减数量 · 上限 {{ batchMax }} 个
           </p>
         </div>
 
-        <div v-if="batchReward" class="border border-border bg-muted/30 px-3 py-2.5">
-          <p class="font-mono text-[0.625rem] uppercase tracking-[0.1em] text-muted-foreground">预计收益（按上一只估算）</p>
+        <div v-if="batchReward" class="soft-panel">
+          <p class="text-[11px] font-semibold text-muted-foreground">预计收益（按上一只估算）</p>
           <p class="mt-1.5 flex flex-wrap items-baseline gap-x-3 gap-y-1">
             <span class="font-display text-lg font-bold tabular-nums text-accent">{{ fmtNumber(batchReward.coin * batchValue) }}</span>
             <span class="text-[0.625rem] text-muted-foreground">金币</span>
@@ -1068,5 +1120,336 @@ onUnmounted(() => {
         </Button>
       </template>
     </Modal>
-  </main>
+  </div>
 </template>
+
+<style scoped>
+/* ───────────── 外壳：左侧栏 + 顶栏 + 内容区 ───────────── */
+.shell {
+  display: grid;
+  grid-template-columns: 248px minmax(0, 1fr);
+  height: 100dvh;
+  overflow: hidden;
+  background: rgb(var(--background));
+  color: rgb(var(--foreground));
+}
+
+.sidebar {
+  position: relative;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  height: 100%;
+  padding: 10px;
+  background: rgb(var(--background));
+  border-right: 1px solid rgb(var(--border));
+  overflow: hidden;
+}
+
+.sidebar-card {
+  border: 1px solid rgb(var(--border));
+  border-radius: 12px;
+  background: rgb(var(--card) / 0.86);
+  box-shadow: 0 1px 2px rgb(15 23 42 / 0.03);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+}
+
+.brand-card {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 54px;
+  padding: 10px 12px;
+}
+.brand-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  color: #fff;
+  background: linear-gradient(135deg, #3b82f6, #2563eb);
+  box-shadow: 0 4px 12px rgb(37 99 235 / 0.25);
+}
+.brand-copy {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.25;
+}
+.brand-copy strong {
+  font-size: 14px;
+  font-weight: 800;
+  color: transparent;
+  background: linear-gradient(135deg, #3b82f6, #2563eb);
+  -webkit-background-clip: text;
+  background-clip: text;
+}
+.brand-copy small {
+  margin-top: 2px;
+  font-size: 11px;
+  color: rgb(var(--muted-foreground));
+}
+.mobile-close {
+  display: none;
+  margin-left: auto;
+  border: 0;
+  background: none;
+  font-size: 22px;
+  line-height: 1;
+  color: rgb(var(--muted-foreground));
+}
+
+.user-card {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 58px;
+  padding: 10px;
+}
+.avatar {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 800;
+  background: linear-gradient(135deg, #3b82f6, #2563eb);
+  box-shadow: 0 4px 12px rgb(37 99 235 / 0.22);
+}
+.user-copy {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.user-copy strong {
+  font-size: 12.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.user-copy small {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: rgb(var(--muted-foreground));
+}
+
+.nav-card {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+.nav-scroll {
+  height: 100%;
+  padding: 9px;
+  overflow-y: auto;
+}
+.nav-label {
+  margin: 4px 10px 7px;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: rgb(var(--muted-foreground));
+}
+.nav-link {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 42px;
+  margin: 3px 0;
+  padding: 6px 10px 6px 7px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: rgb(var(--muted-foreground));
+  font-size: 13px;
+  font-weight: 600;
+  text-align: left;
+  transition: color 0.2s, background 0.2s, box-shadow 0.2s;
+}
+.nav-link:hover {
+  background: rgb(var(--muted));
+  color: rgb(var(--foreground));
+}
+.nav-link.is-active {
+  background: rgb(var(--primary));
+  color: #fff;
+  box-shadow: 0 3px 10px rgb(37 99 235 / 0.24);
+}
+.nav-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  background: rgb(var(--muted));
+  color: rgb(var(--muted-foreground));
+  transition: transform 0.2s, color 0.2s, background 0.2s;
+}
+.nav-link:hover .nav-icon { transform: scale(1.05); }
+.nav-link.is-active .nav-icon {
+  background: rgb(255 255 255 / 0.2);
+  color: #fff;
+}
+.nav-text { flex: 1; }
+.nav-tag { font-size: 10px; opacity: 0.75; }
+
+.footer-card {
+  flex: none;
+  padding: 9px;
+}
+.service-state {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 9px;
+  border-radius: 9px;
+  background: rgb(var(--muted));
+}
+.service-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 27px;
+  height: 27px;
+  border-radius: 8px;
+  color: rgb(var(--success));
+  background: rgb(var(--success) / 0.12);
+}
+.service-state > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.main-col {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  height: 100%;
+  overflow: hidden;
+}
+
+.topbar {
+  position: relative;
+  z-index: 40;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 64px;
+  padding: 10px 22px;
+  background: rgb(var(--card) / 0.92);
+  border-bottom: 1px solid rgb(var(--border));
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+}
+.menu-button {
+  display: none;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border: 1px solid rgb(var(--border));
+  border-radius: 9px;
+  background: transparent;
+  color: rgb(var(--muted-foreground));
+}
+.page-heading {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.page-heading small {
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.15em;
+  color: rgb(var(--muted-foreground));
+}
+.page-heading strong {
+  font-size: 18px;
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.topbar-right {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  margin-left: auto;
+}
+.service-pill {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 10px;
+  border: 1px solid rgb(var(--border));
+  border-radius: 999px;
+  background: rgb(var(--muted) / 0.7);
+  color: rgb(var(--muted-foreground));
+  font-size: 11.5px;
+}
+
+.content {
+  flex: 1;
+  min-height: 0;
+  padding: 20px;
+  overflow-y: auto;
+}
+
+.mobile-mask { display: none; }
+
+@media (max-width: 980px) {
+  .shell { grid-template-columns: 1fr; }
+  .sidebar {
+    position: fixed;
+    inset: 0 auto 0 0;
+    width: min(280px, 84vw);
+    transform: translateX(-105%);
+    transition: transform 0.24s;
+  }
+  .mobile-open .sidebar {
+    transform: translateX(0);
+    box-shadow: 18px 0 48px rgb(15 23 42 / 0.18);
+  }
+  .mobile-mask {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 45;
+    border: 0;
+    background: rgb(17 24 39 / 0.42);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.24s;
+  }
+  .mobile-open .mobile-mask { opacity: 1; pointer-events: auto; }
+  .menu-button { display: grid; }
+  .mobile-close { display: block; }
+}
+
+@media (max-width: 720px) {
+  .topbar { gap: 8px; min-height: 58px; padding: 8px 12px; }
+  .service-pill { display: none; }
+  .page-heading strong { font-size: 15px; }
+  .content { padding: 12px; }
+}
+</style>

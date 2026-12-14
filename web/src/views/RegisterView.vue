@@ -59,7 +59,7 @@ onUnmounted(() => { if (redirectTimer) clearTimeout(redirectTimer); });
   <form class="space-y-4" novalidate @submit.prevent="submit">
     <div class="mb-6">
       <span class="font-mono text-[0.6875rem] font-bold uppercase tracking-[0.18em] text-accent">CREATE ACCOUNT</span>
-      <h2 class="mt-2 font-display text-3xl font-bold leading-tight">注册新账号</h2>
+      <h2 class="mt-2 text-3xl font-extrabold leading-tight">注册新账号</h2>
       <p class="mt-2 text-sm text-muted-foreground">每个 QQ 邮箱只能注册一个账号</p>
     </div>
 
@@ -71,23 +71,23 @@ onUnmounted(() => { if (redirectTimer) clearTimeout(redirectTimer); });
     <div class="space-y-1.5">
       <Label for="reg-password" class="flex items-center gap-1.5"><KeyRound class="h-3.5 w-3.5" /> 密码</Label>
       <Input id="reg-password" v-model="form.password" name="password" type="password" placeholder="8-32 位" autocomplete="new-password" />
-      <p class="font-mono text-[0.6875rem] leading-relaxed text-muted-foreground">字母 + 数字 / 符号 . * , ' 等；拒绝 123456 类弱密码</p>
+      <p class="text-[11px] leading-relaxed text-muted-foreground">字母 + 数字 / 符号 . * , ' 等；拒绝 123456 类弱密码</p>
     </div>
 
     <div class="space-y-1.5">
       <Label for="reg-card" class="flex items-center gap-1.5"><Ticket class="h-3.5 w-3.5" /> 注册卡密</Label>
       <Input id="reg-card" v-model="form.cardKey" name="cardKey" placeholder="例如 ABCD-EFGH-JKLM-NPQR" autocomplete="off" spellcheck="false" />
-      <p class="font-mono text-[0.6875rem] leading-relaxed text-muted-foreground">只能使用管理员生成的<strong>账号卡密</strong>，注册后立即生效为该账号的可用时长；额度卡密会提示类型错误</p>
+      <p class="text-[11px] leading-relaxed text-muted-foreground">只能使用管理员生成的<strong>账号卡密</strong>，注册后立即生效为该账号的可用时长；额度卡密会提示类型错误</p>
     </div>
 
     <div class="space-y-1.5">
       <Label for="reg-captcha" class="flex items-center gap-1.5"><ScanLine class="h-3.5 w-3.5" /> 验证码</Label>
-      <div class="flex items-end gap-4">
+      <div class="flex items-center gap-3">
         <Input id="reg-captcha" v-model="form.captcha" name="captcha" class="min-w-0 flex-1" placeholder="4 位字符" maxlength="4" autocomplete="off" spellcheck="false" />
         <Tooltip>
           <button
             type="button"
-            class="mb-px flex h-[46px] min-w-[124px] shrink-0 -rotate-1 items-center justify-center gap-2 border border-dashed border-muted-foreground bg-butter px-3 font-mono text-base font-bold tracking-[0.08em] transition-transform duration-200 ease-out-quart hover:rotate-0 disabled:opacity-60"
+            class="flex h-10 min-w-[116px] shrink-0 items-center justify-center gap-2 rounded-[9px] border border-border bg-muted px-3 text-sm font-bold tracking-[0.06em] text-foreground transition-colors duration-200 ease-out-quart hover:border-primary/40 hover:bg-primary/5 disabled:opacity-60"
             :disabled="captchaLoading || resendLeft > 0"
             @click="refresh"
           >

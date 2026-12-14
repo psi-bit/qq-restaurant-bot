@@ -266,7 +266,7 @@ async function confirmDelete() {
           账号 {{ summary.account }} 张 / 额度 {{ summary.quota }} 张
         </span>
       </div>
-      <span class="font-mono text-xs text-muted-foreground">SLOT / 卡密</span>
+      
     </header>
 
     <div class="flex flex-wrap items-end justify-between gap-4 px-5 pt-4">
@@ -288,7 +288,7 @@ async function confirmDelete() {
       <label class="flex cursor-pointer items-center gap-2">
         <input
           type="checkbox"
-          class="h-4 w-4 accent-[var(--primary)]"
+          class="h-4 w-4 accent-primary"
           :checked="allSelected"
           @change="toggleAll"
         >
@@ -344,7 +344,7 @@ async function confirmDelete() {
               <td v-if="selectionMode" class="px-3 py-3">
                 <input
                   type="checkbox"
-                  class="h-4 w-4 accent-[var(--primary)]"
+                  class="h-4 w-4 accent-primary"
                   :checked="selected.includes(item.id)"
                   @change="toggleSelect(item.id)"
                 >
@@ -381,10 +381,10 @@ async function confirmDelete() {
       </div>
 
       <div v-if="!loading && items.length === 0" class="flex flex-col items-center justify-center px-5 py-16 text-center">
-        <span class="grid h-14 w-14 place-items-center border border-ink bg-butter">
+        <span class="grid h-14 w-14 place-items-center rounded-lg bg-primary/10">
           <Ticket class="h-6 w-6 text-ink" :stroke-width="1.6" />
         </span>
-        <p class="mt-4 font-display text-xl font-bold">还没有{{ kindName }}卡密</p>
+        <p class="mt-4 text-xl font-bold">还没有{{ kindName }}卡密</p>
         <p class="mt-1 text-sm text-muted-foreground">生成后在这里查看、复制与删除</p>
         <Button size="sm" class="mt-4" @click="openGenerate('single')">
           <Plus class="h-4 w-4" /> 生成第一张
@@ -418,7 +418,7 @@ async function confirmDelete() {
             type="button"
             class="border px-3 py-2 text-left transition-colors duration-200 ease-out-quart"
             :class="genForm.type === option.value
-              ? 'border-ink bg-ink text-background'
+              ? 'border-primary bg-primary text-white'
               : 'border-border hover:border-primary'"
             @click="genForm.type = option.value"
           >

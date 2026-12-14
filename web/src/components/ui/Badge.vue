@@ -8,23 +8,24 @@ const props = defineProps({
 });
 const attrs = useAttrs();
 
+/* 胶囊标签：浅色底 + 同色系文字，和参考站的 level-pill / soft-badge 一致 */
 const styles = computed(() => ({
-  default: 'border-ink bg-butter text-ink',
-  quiet: 'border-border bg-transparent text-muted-foreground',
-  primary: 'border-primary bg-primary text-primary-foreground',
-  success: 'border-success bg-success text-white',
-  destructive: 'border-destructive bg-destructive text-white',
-  'role-admin': 'border-role-admin bg-role-admin text-ink',
-  'role-svip': 'border-role-svip bg-role-svip text-ink',
-  'role-vip': 'border-role-vip bg-role-vip text-white',
-  'role-user': 'border-role-user bg-role-user text-white',
+  default: 'bg-warning/15 text-[#b45309]',
+  quiet: 'bg-muted text-muted-foreground',
+  primary: 'bg-primary/10 text-primary',
+  success: 'bg-success/15 text-[#047857]',
+  destructive: 'bg-destructive/10 text-destructive',
+  'role-admin': 'bg-role-admin/20 text-[#a16207]',
+  'role-svip': 'bg-role-svip/15 text-[#b45309]',
+  'role-vip': 'bg-role-vip/15 text-role-vip',
+  'role-user': 'bg-role-user/10 text-role-user',
 }[props.variant]));
 </script>
 
 <template>
   <span
     v-bind="attrs"
-    :class="cn('inline-flex items-center gap-1 border px-2 py-0.5 font-mono text-[0.6875rem] font-bold leading-5', styles, attrs.class)"
+    :class="cn('inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold leading-5', styles, attrs.class)"
   >
     <slot />
   </span>

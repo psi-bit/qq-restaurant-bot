@@ -9,7 +9,7 @@ const attrs = useAttrs();
 <template>
   <div
     v-bind="attrs"
-    :class="cn('border border-border bg-card text-card-foreground', attrs.class)"
+    :class="cn('surface text-card-foreground', attrs.class)"
   >
     <header v-if="$slots.header" class="flex items-center justify-between gap-4 border-b border-border px-5 py-3.5">
       <slot name="header" />

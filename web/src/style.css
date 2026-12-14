@@ -2,33 +2,63 @@
 @tailwind components;
 @tailwind utilities;
 
-/* QQ经典餐厅 · 设计令牌
-   方向：复古游戏厅 × 现代控制台。暖纸底 / 墨蓝字 / QQ 蓝 + 珊瑚红。 */
+/* 代号：餐厅 · 设计令牌
+   方向：柔和圆角控制台。浅青灰底 / 白卡 / 蓝主色 / 橙点缀。
+   变量统一为 "R G B" 三元组，Tailwind 才能正确生成 /透明度 修饰符。 */
 :root {
-  --background: oklch(96% 0.018 85);
-  --foreground: oklch(25% 0.035 250);
-  --card: oklch(98.5% 0.008 85);
-  --card-foreground: oklch(25% 0.035 250);
-  --primary: oklch(58% 0.135 245);
-  --primary-foreground: oklch(98% 0.01 85);
-  --accent: oklch(62% 0.17 28);
-  --accent-foreground: oklch(98% 0.01 85);
-  --muted: oklch(94% 0.014 85);
-  --muted-foreground: oklch(47% 0.022 250);
-  --success: oklch(52% 0.12 150);
-  --warning: oklch(76% 0.145 78);
-  --destructive: oklch(53% 0.18 25);
+  --background: 237 243 244;      /* #edf3f4 */
+  --foreground: 23 39 44;         /* #17272c */
+  --card: 255 255 255;
+  --card-foreground: 23 39 44;
+  --primary: 59 130 246;          /* #3b82f6 */
+  --primary-foreground: 255 255 255;
+  --secondary: 37 99 235;         /* #2563eb */
+  --secondary-foreground: 255 255 255;
+  --accent: 249 115 22;           /* #f97316 橙色高亮 */
+  --accent-foreground: 255 255 255;
+  --muted: 241 245 249;           /* #f1f5f9 */
+  --muted-foreground: 93 115 122; /* #5d737a */
+  --success: 16 185 129;          /* #10b981 */
+  --warning: 245 158 11;          /* #f59e0b */
+  --destructive: 239 68 68;       /* #ef4444 */
+  --border: 223 230 231;
+  --input: 223 230 231;
+  --ring: 59 130 246;
+  --butter: 254 243 199;          /* #fef3c7 */
+  --ink: 23 39 44;
   /* 账号身份色：管理员黄 / SVIP 金 / VIP 紫 / 普通用户蓝 */
-  --role-admin: oklch(88% 0.155 95);
-  --role-svip: oklch(74% 0.135 76);
-  --role-vip: oklch(56% 0.19 300);
-  --role-user: oklch(58% 0.13 238);
-  --border: oklch(82% 0.018 82);
-  --input: oklch(82% 0.018 82);
-  --ring: oklch(58% 0.135 245);
-  --butter: oklch(90% 0.075 85);
-  --ink: oklch(25% 0.035 250);
-  --radius: 0.25rem;
+  --role-admin: 250 204 21;
+  --role-svip: 245 158 11;
+  --role-vip: 139 92 246;
+  --role-user: 59 130 246;
+  --radius: 1rem;
+}
+
+.dark {
+  --background: 11 18 32;         /* #0b1220 */
+  --foreground: 248 250 252;
+  --card: 17 26 44;               /* #111a2c */
+  --card-foreground: 248 250 252;
+  --primary: 59 130 246;
+  --primary-foreground: 255 255 255;
+  --secondary: 37 99 235;
+  --secondary-foreground: 255 255 255;
+  --accent: 249 115 22;
+  --accent-foreground: 255 255 255;
+  --muted: 27 39 57;              /* #1b2739 */
+  --muted-foreground: 183 195 211;/* #b7c3d3 */
+  --success: 16 185 129;
+  --warning: 245 158 11;
+  --destructive: 239 68 68;
+  --border: 51 65 85;             /* #334155 */
+  --input: 51 65 85;
+  --ring: 59 130 246;
+  --butter: 120 53 15;
+  --ink: 248 250 252;
+  --role-admin: 250 204 21;
+  --role-svip: 245 158 11;
+  --role-vip: 167 139 250;
+  --role-user: 96 165 250;
 }
 
 @layer base {
@@ -40,33 +70,144 @@
     min-height: 100vh;
     font-size: 1rem;
     line-height: 1.55;
+    letter-spacing: 0.005em;
+    text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
   }
 
   ::selection {
-    background: var(--butter);
-    color: var(--ink);
+    background: rgb(var(--butter));
+    color: rgb(var(--ink));
   }
 
   :focus-visible {
-    outline: 2px solid var(--ring);
-    outline-offset: 3px;
+    outline: 2px solid rgb(var(--ring));
+    outline-offset: 2px;
   }
 
-  input::placeholder { color: oklch(63% 0.015 250); }
+  input::placeholder { color: rgb(var(--muted-foreground) / 0.7); }
+
+  ::-webkit-scrollbar { width: 8px; height: 8px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb {
+    background: rgb(203 213 225) content-box;
+    border: 2px solid transparent;
+    border-radius: 999px;
+  }
+  .dark ::-webkit-scrollbar-thumb { background: rgb(71 85 105) content-box; }
+}
+
+/* ------------------------------------------------------------------ */
+/* 参考站同款通用类                                                    */
+/* ------------------------------------------------------------------ */
+@layer components {
+  .page-shell {
+    @apply mx-auto flex w-full max-w-[1600px] flex-col gap-5;
+  }
+
+  /* 卡片：白底 + 16px 圆角 + 细边 + 柔和投影，悬停轻微上浮 */
+  .surface {
+    @apply min-w-0 rounded-lg border border-border shadow-soft transition-[border-color,box-shadow,transform] duration-200;
+    background: rgb(var(--card) / 0.94);
+    -webkit-backdrop-filter: blur(14px) saturate(125%);
+    backdrop-filter: blur(14px) saturate(125%);
+  }
+  .surface:hover {
+    @apply -translate-y-px shadow-lift;
+    border-color: rgb(203 213 225);
+  }
+  .surface-pad { @apply p-5; }
+
+  .section-title {
+    @apply m-0 text-lg font-bold tracking-[-0.012em] text-foreground;
+  }
+  .section-subtitle {
+    @apply mt-1.5 text-[13px] leading-[1.7] text-muted-foreground;
+  }
+
+  .toolbar { @apply flex flex-wrap items-center justify-between gap-3; }
+  .toolbar-actions { @apply flex flex-wrap items-center gap-2.5; }
+
+  .grid-auto {
+    @apply grid gap-4;
+    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  }
+  .two-column {
+    @apply grid gap-4;
+    grid-template-columns: minmax(0, 1.45fr) minmax(280px, 0.8fr);
+  }
+  .two-column > * { min-width: 0; }
+
+  .data-table-wrap {
+    @apply overflow-x-auto rounded-md border border-border;
+  }
+
+  /* 卡片标题行：左侧彩色图标块 + 标题 + 副标题 */
+  .card-head { @apply flex items-start gap-3; }
+  .icon-chip {
+    @apply grid h-8 w-8 shrink-0 place-items-center rounded-[9px] text-sm font-extrabold;
+    color: rgb(var(--chip, var(--primary)));
+    background: rgb(var(--chip, var(--primary)) / 0.12);
+  }
+
+  /* 卡片内嵌浅色面板 */
+  .soft-panel {
+    @apply rounded-md bg-muted px-3.5 py-3;
+  }
+
+  /* 大号指标数字 */
+  .metric-value {
+    @apply font-sans text-[26px] font-extrabold leading-tight tracking-[-0.01em];
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* 胶囊标签 */
+  .pill {
+    @apply inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold leading-5;
+    color: rgb(var(--pill, var(--primary)));
+    background: rgb(var(--pill, var(--primary)) / 0.12);
+  }
+
+  /* 卡片页脚：左状态点 + 右操作 */
+  .card-foot {
+    @apply mt-4 flex items-center justify-between gap-3 border-t border-border pt-3 text-[11px] text-muted-foreground;
+  }
+
+  .status-dot {
+    @apply inline-block h-2 w-2 rounded-full bg-[#9ca3af];
+  }
+  .status-dot.online {
+    background: rgb(var(--success));
+    box-shadow: 0 0 0 4px rgb(var(--success) / 0.14);
+  }
+  .status-dot.error {
+    background: rgb(var(--destructive));
+    box-shadow: 0 0 0 4px rgb(var(--destructive) / 0.12);
+  }
+
+  /* 进度条 */
+  .bar-track { @apply h-2 w-full overflow-hidden rounded-full bg-muted; }
+  .bar-fill { @apply h-full rounded-full transition-[width] duration-500; }
+
+  /* 文本按钮 */
+  .text-link {
+    @apply cursor-pointer border-0 bg-transparent p-0 text-[11px] font-bold text-primary transition-colors hover:text-secondary;
+  }
 }
 
 @layer utilities {
   .font-tabular { font-variant-numeric: tabular-nums; }
 
   .paper-grain {
-    background-image: radial-gradient(oklch(25% 0.035 250 / 0.1) 0.6px, transparent 0.6px);
-    background-size: 6px 6px;
+    background-image: radial-gradient(rgb(23 39 44 / 0.06) 0.6px, transparent 0.6px);
+    background-size: 8px 8px;
   }
 
   .spotlight {
     background: radial-gradient(
       420px circle at var(--spot-x, 50%) var(--spot-y, 0%),
-      oklch(90% 0.075 85 / 0.42),
+      rgb(59 130 246 / 0.08),
       transparent 62%
     );
   }

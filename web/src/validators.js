@@ -42,7 +42,11 @@ function checkPassword(value, email = '', forLogin = false) {
 
 export function validateForm(view, values) {
   if (view === 'renew') {
-    return QQ_EMAIL.test(values.renewEmail.trim()) ? '' : '请输入正确的 QQ 邮箱';
+    if (!QQ_EMAIL.test(values.renewEmail.trim())) return '请输入正确的 QQ 邮箱';
+    if (!values.renewCardKey || values.renewCardKey.trim().length < 6) {
+      return '请输入注册卡密（16 位，如 ABCD-EFGH-JKLM-NPQR）';
+    }
+    return '';
   }
   const emailError = checkEmail(values.email);
   if (emailError) return emailError;
@@ -51,7 +55,9 @@ export function validateForm(view, values) {
   if (view === 'register' && (!values.cardKey.trim() || values.cardKey.trim().length < 6)) {
     return '请输入注册卡密（16 位，如 ABCD-EFGH-JKLM-NPQR）';
   }
-  if (!values.captcha.trim()) return '请输入验证码';
+  // 登录页允许留空：是否需要验证码由服务端按账号设置判断，前端不能替它决定，
+  // 否则「验证码框消失」本身就等于对外宣告这个账号没开二次验证。
+  if (view === 'register' && !values.captcha.trim()) return '请输入验证码';
   return '';
 }
 

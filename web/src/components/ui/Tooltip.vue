@@ -29,7 +29,7 @@ function hide() { open.value = false; }
         v-if="open"
         ref="floating"
         :style="floatingStyles"
-        class="pointer-events-none z-50 whitespace-nowrap border border-ink bg-ink px-2.5 py-1.5 font-mono text-xs text-background shadow-hard"
+        class="pointer-events-none z-50 whitespace-nowrap rounded-[8px] bg-[#0f172a] px-2.5 py-1.5 text-xs text-white shadow-pop"
         role="tooltip"
       >
         <slot name="content" />

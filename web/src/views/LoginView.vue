@@ -20,6 +20,8 @@ const { message, kind, set, startLockCountdown } = useNotice();
 
 const noticeVariant = () => (kind.value === 'error' ? 'destructive' : kind.value === 'ok' ? 'success' : 'info');
 
+// 验证码框对所有人都一样显示、都可以留空：是否需要验证码由服务端按账号设置判断，
+// 页面绝不能因为「这个账号开了免验证」就隐藏验证码或给出提示，否则等于告诉别人该账号防护更弱。
 async function submit() {
   const error = validateForm('login', form);
   if (error) { set(error, 'error'); return; }
@@ -46,7 +48,9 @@ async function submit() {
     return;
   }
   form.captcha = '';
-  const text = data.message || (status === 0 ? '服务不可用' : '登录失败');
+  const text = data.code === 'expired'
+    ? `${data.message}（点下方「续费许可」用注册卡密延长）`
+    : data.message || (status === 0 ? '服务不可用' : '登录失败');
   set(text, 'error');
   emit('toast', { message: text, error: true });
 }
@@ -55,9 +59,9 @@ async function submit() {
 <template>
   <form class="space-y-5" novalidate @submit.prevent="submit">
     <div class="mb-7">
-      <span class="font-mono text-[0.6875rem] font-bold uppercase tracking-[0.18em] text-accent">WELCOME BACK</span>
-      <h2 class="mt-2 font-display text-3xl font-bold leading-tight">欢迎回来</h2>
-      <p class="mt-2 text-sm text-muted-foreground">输入账号、密码和验证码以继续</p>
+      <span class="text-[10.5px] font-bold uppercase tracking-[0.16em] text-primary">WELCOME BACK</span>
+      <h2 class="mt-2 text-2xl font-extrabold leading-tight tracking-[-0.01em]">欢迎回来</h2>
+      <p class="mt-1.5 text-[13px] text-muted-foreground">输入账号、密码和验证码以继续</p>
     </div>
 
     <div class="space-y-1.5">
@@ -72,12 +76,12 @@ async function submit() {
 
     <div class="space-y-1.5">
       <Label for="login-captcha" class="flex items-center gap-1.5"><ScanLine class="h-3.5 w-3.5" /> 验证码</Label>
-      <div class="flex items-end gap-4">
+      <div class="flex items-center gap-3">
         <Input id="login-captcha" v-model="form.captcha" name="captcha" class="min-w-0 flex-1" placeholder="4 位字符" maxlength="4" autocomplete="off" spellcheck="false" />
         <Tooltip>
           <button
             type="button"
-            class="mb-px flex h-[46px] min-w-[124px] shrink-0 items-center justify-center gap-2 border border-dashed border-muted-foreground bg-butter px-3 font-mono text-base font-bold tracking-[0.08em] transition-transform duration-200 ease-out-quart hover:rotate-0 -rotate-1 disabled:opacity-60"
+            class="flex h-10 min-w-[116px] shrink-0 items-center justify-center gap-2 rounded-[9px] border border-border bg-muted px-3 text-sm font-bold tracking-[0.06em] text-foreground transition-colors duration-200 ease-out-quart hover:border-primary/40 hover:bg-primary/5 disabled:opacity-60"
             :disabled="captchaLoading || resendLeft > 0"
             @click="refresh"
           >
@@ -91,11 +95,11 @@ async function submit() {
           <template #content>{{ resendLeft > 0 ? `请 ${resendLeft} 秒后再重发` : (emailSent ? '验证码已发送，点击重发' : '点击获取验证码') }}</template>
         </Tooltip>
       </div>
-      <p v-if="emailSent" class="font-mono text-[0.6875rem] text-success">验证码已发送至 {{ maskedEmail }}，请查收（含垃圾箱）</p>
-      <p v-if="captchaError" class="font-mono text-[0.6875rem] text-destructive">{{ captchaError }}</p>
-      <p v-else-if="challenge.demo" class="font-mono text-[0.6875rem] text-muted-foreground">演示模式 · 验证码直接显示（未配置邮件）</p>
-      <p v-else-if="!emailSent" class="font-mono text-[0.6875rem] text-muted-foreground">登录需要验证码，请先点击右侧「获取」</p>
-      <p class="font-mono text-[0.6875rem] text-muted-foreground">验证码 5 分钟内有效，重发需等待 60 秒；输错不会作废</p>
+      <p v-if="emailSent" class="text-[11px] text-success">验证码已发送至 {{ maskedEmail }}，请查收（含垃圾箱）</p>
+      <p v-if="captchaError" class="text-[11px] text-destructive">{{ captchaError }}</p>
+      <p v-else-if="challenge.demo" class="text-[11px] text-muted-foreground">演示模式 · 验证码直接显示（未配置邮件）</p>
+      <p v-else-if="!emailSent" class="text-[11px] text-muted-foreground">登录需要验证码，请先点击右侧「获取」</p>
+      <p class="text-[11px] text-muted-foreground">验证码 5 分钟内有效，重发需等待 60 秒；输错不会作废</p>
     </div>
 
     <div class="min-h-[44px]">
@@ -116,14 +120,14 @@ async function submit() {
       </AnimatePresence>
     </div>
 
-    <Button type="submit" variant="accent" class="w-full" :loading="busy">
+    <Button type="submit" size="lg" class="w-full" :loading="busy">
       登录管理台 <ArrowRight class="h-4 w-4" />
     </Button>
 
     <p class="text-center text-sm text-muted-foreground">
-      还没有账号？<button class="font-semibold text-foreground underline decoration-dashed underline-offset-4 transition-colors hover:text-accent" type="button" @click="emit('goto', 'register')">注册账号</button>
+      还没有账号？<button class="font-bold text-primary transition-colors hover:text-secondary" type="button" @click="emit('goto', 'register')">注册账号</button>
       <span class="mx-2 text-border">·</span>
-      <button class="font-semibold text-foreground underline decoration-dashed underline-offset-4 transition-colors hover:text-accent" type="button" @click="emit('goto', 'renew')">续费许可</button>
+      <button class="font-bold text-primary transition-colors hover:text-secondary" type="button" @click="emit('goto', 'renew')">续费许可</button>
     </p>
   </form>
 </template>

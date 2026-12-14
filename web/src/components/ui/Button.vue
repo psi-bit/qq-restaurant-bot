@@ -14,18 +14,20 @@ const props = defineProps({
 });
 
 const variants = cva(
-  'inline-flex select-none items-center justify-center gap-2 whitespace-nowrap font-semibold transition-all duration-200 ease-out-quart focus-visible:outline-none disabled:pointer-events-none disabled:opacity-55',
+  'inline-flex select-none items-center justify-center gap-2 whitespace-nowrap rounded-[10px] font-semibold transition-all duration-200 ease-out-quart focus-visible:outline-none disabled:pointer-events-none disabled:opacity-55',
   {
     variants: {
       variant: {
-        default: 'border border-ink bg-ink text-background shadow-hard hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-hard-lg active:translate-x-0.5 active:translate-y-0.5 active:shadow-none',
-        accent: 'border border-ink bg-accent text-accent-foreground shadow-hard hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-hard-lg active:translate-x-0.5 active:translate-y-0.5 active:shadow-none',
-        outline: 'border border-ink bg-transparent text-foreground hover:bg-ink hover:text-background',
-        ghost: 'border border-transparent text-foreground hover:border-border hover:bg-muted',
+        default: 'bg-primary text-primary-foreground shadow-[0_4px_14px_rgb(37_99_235/0.28)] hover:bg-secondary active:scale-[0.98]',
+        accent: 'bg-accent text-accent-foreground shadow-[0_4px_14px_rgb(234_88_12/0.28)] hover:brightness-110 active:scale-[0.98]',
+        outline: 'border border-border bg-card text-foreground hover:border-primary/40 hover:bg-primary/5',
+        ghost: 'text-muted-foreground hover:bg-muted hover:text-foreground',
+        danger: 'bg-destructive text-white shadow-[0_4px_14px_rgb(239_68_68/0.28)] hover:brightness-110 active:scale-[0.98]',
       },
       size: {
-        default: 'h-11 px-5 text-sm',
-        sm: 'h-9 px-3 text-xs',
+        default: 'h-10 px-4 text-sm',
+        sm: 'h-8 px-3 text-xs',
+        lg: 'h-11 px-5 text-sm',
         icon: 'h-9 w-9',
       },
     },

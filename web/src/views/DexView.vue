@@ -164,7 +164,7 @@ onMounted(() => load(false));
         type="button"
         class="group flex flex-col items-start gap-1 border px-3 py-2 text-left transition-colors duration-200 ease-out-quart"
         :class="activeId === g.id
-          ? 'border-ink bg-ink text-background'
+          ? 'border-primary bg-primary text-white'
           : (g.unlocked ? 'border-border bg-card hover:bg-muted' : 'border-border/60 bg-muted/40 text-muted-foreground hover:bg-muted')"
         @click="pick(g.id)"
       >
@@ -196,7 +196,7 @@ onMounted(() => load(false));
             <div>
               <p class="font-mono text-[0.5625rem] uppercase tracking-[0.1em] text-muted-foreground">{{ group.name }} · 图鉴分</p>
               <p class="mt-0.5 flex items-baseline gap-1.5">
-                <span class="font-display text-3xl font-bold leading-none tabular-nums">{{ fmtNumber(group.points) }}</span>
+                <span class="text-3xl font-extrabold leading-none tabular-nums">{{ fmtNumber(group.points) }}</span>
                 <span class="font-mono text-[0.6875rem] text-muted-foreground">/ {{ fmtNumber(group.maxPoints) }}</span>
               </p>
             </div>
@@ -399,7 +399,7 @@ onMounted(() => load(false));
               <span
                 class="absolute left-0 top-0 border-b border-r px-1 font-mono text-[0.5rem] font-bold leading-4"
                 :class="d.learned
-                  ? 'border-border bg-ink text-background'
+                  ? 'border-primary bg-primary text-white'
                   : 'border-border/70 bg-card/90 text-muted-foreground'"
               >{{ d.requiredLevel }}级</span>
 

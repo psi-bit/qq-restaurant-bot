@@ -224,10 +224,10 @@ onMounted(() => load(true));
     </div>
 
     <div v-else-if="!gourmetGoods.length" class="flex min-h-[320px] flex-col items-center justify-center px-5 text-center">
-      <div class="grid h-16 w-16 place-items-center border border-ink bg-butter">
-        <ShoppingBag class="h-7 w-7 text-ink" :stroke-width="1.6" />
+      <div class="grid h-16 w-16 place-items-center rounded-lg bg-primary/10">
+        <ShoppingBag class="h-7 w-7 text-primary" :stroke-width="1.6" />
       </div>
-      <h2 class="mt-5 font-display text-2xl font-bold">暂无商品数据</h2>
+      <h2 class="mt-5 text-2xl font-extrabold">暂无商品数据</h2>
       <p class="mt-2 max-w-sm text-sm leading-relaxed text-muted-foreground">
         点「刷新商城」让服务端向游戏拉一次商品列表。需要游戏账号处于在线状态。
       </p>
@@ -261,7 +261,7 @@ onMounted(() => load(true));
         <div class="mt-4 flex items-end justify-between gap-2 border-t border-border/70 pt-3">
           <div>
             <span class="font-mono text-[0.625rem] text-muted-foreground">价格</span>
-            <p class="font-display text-xl font-bold leading-none tabular-nums">
+            <p class="text-xl font-bold leading-none tabular-nums">
               <template v-if="goods.free">免费</template>
               <template v-else>{{ fmtNumber(goods.price) }} <span class="text-xs font-normal text-muted-foreground">点券</span></template>
             </p>

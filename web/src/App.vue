@@ -1,11 +1,9 @@
 <script setup>
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
 import { AnimatePresence, motion } from 'motion-v';
-import { UtensilsCrossed, CircleCheck, LogOut } from '@lucide/vue';
+import { UtensilsCrossed, LayoutGrid, Users, ShieldCheck, CircleCheck } from '@lucide/vue';
 import { api } from './api';
-import Button from './components/ui/Button.vue';
 import Tabs from './components/ui/Tabs.vue';
-import BrandPanelScene from './components/BrandPanelScene.vue';
 import LoginView from './views/LoginView.vue';
 import RegisterView from './views/RegisterView.vue';
 import RenewView from './views/RenewView.vue';
@@ -14,6 +12,12 @@ import HomeView from './views/HomeView.vue';
 const AUTH_VIEWS = ['login', 'register', 'renew'];
 const TAB_LABELS = { login: '登录', register: '注册', renew: '续费' };
 const tabItems = AUTH_VIEWS.map((value) => ({ value, label: TAB_LABELS[value] }));
+
+const FEATURES = [
+  { icon: LayoutGrid, title: '菜单与库存', desc: '实时查看菜品、员工和经营状态', chip: '59 130 246' },
+  { icon: Users, title: '多账号管理', desc: 'Code 添加、启停和会话统一控制', chip: '16 185 129' },
+  { icon: ShieldCheck, title: '本地安全运行', desc: '登录票据只保存在本机服务中', chip: '245 158 11' },
+];
 
 const view = ref('login');
 const account = ref(null);
@@ -49,15 +53,10 @@ function goto(target) {
   location.hash = `#/${target}`;
 }
 
-/** 左上角品牌区：已登录回主页，未登录才去登录页 */
-function goBrand() {
-  goto(isLoggedIn.value ? 'home' : 'login');
-}
-
 function applyTitle(value) {
   document.title = value === 'home'
-    ? '主页 · QQ经典餐厅智能助手'
-    : `${TAB_LABELS[value]} · QQ经典餐厅智能助手`;
+    ? '控制台 · 代号：餐厅'
+    : `${TAB_LABELS[value]} · 代号：餐厅`;
 }
 
 function route() {
@@ -78,7 +77,7 @@ function route() {
 function onLogin(payload) {
   localStorage.setItem('qr-token', payload.token);
   account.value = payload.account;
-  showToast('登录成功，正在进入主页');
+  showToast('登录成功，正在进入控制台');
   goto('home');
 }
 
@@ -88,6 +87,12 @@ async function onLogout() {
   account.value = null;
   showToast('已退出登录');
   goto('login');
+}
+
+/** 子页面改了密码、免验证登录或兑换卡密后，重新拉一次账号快照（许可时间、额度会变） */
+async function refreshAccount() {
+  const { status, data } = await api('/api/auth/me', { auth: true });
+  if (status === 200 && data.ok) account.value = data.account;
 }
 
 async function boot() {
@@ -118,86 +123,89 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="paper-grain pointer-events-none fixed inset-0 z-0 opacity-30" aria-hidden="true" />
+  <!-- 已登录：整套侧栏 + 顶栏 + 内容区由 HomeView 负责 -->
+  <HomeView
+    v-if="view === 'home'"
+    :account="account || {}"
+    @toast="onToast"
+    @logout="onLogout"
+    @account-updated="refreshAccount"
+  />
 
-  <header class="relative z-10 border-b border-border bg-card">
-    <div class="mx-auto flex h-[72px] w-[calc(100%-32px)] sm:w-[calc(100%-64px)] max-w-[1680px] items-center justify-between gap-6">
-      <a class="flex items-center gap-3 text-foreground no-underline" :href="isLoggedIn ? '#/home' : '#/login'" @click.prevent="goBrand">
-        <span class="grid h-9 w-9 place-items-center border border-ink bg-ink font-display text-xl text-butter">
-          <UtensilsCrossed class="h-5 w-5" :stroke-width="1.8" />
-        </span>
-        <span class="flex flex-col leading-tight">
-          <strong class="text-base">QQ经典餐厅</strong>
-          <small class="mt-1 font-mono text-[0.625rem] tracking-[0.12em] text-muted-foreground">智能助手管理台 / CONSOLE</small>
-        </span>
-      </a>
-      <div class="flex items-center gap-3">
-        <div class="flex items-center gap-2 font-mono text-xs text-muted-foreground">
-          <CircleCheck class="h-3.5 w-3.5 text-success" :stroke-width="2" />
-          <span>服务正常</span>
-          <span class="mx-1 text-border">/</span>
-          <span class="hidden sm:inline">VUE 3 · SHADCN</span>
+  <!-- 未登录：左品牌卖点 + 右表单卡 -->
+  <div v-else class="relative min-h-screen bg-background">
+    <div class="paper-grain pointer-events-none fixed inset-0 z-0 opacity-60" aria-hidden="true" />
+
+    <div class="relative z-10 mx-auto grid min-h-screen w-full max-w-[1160px] items-center gap-10 px-4 py-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,440px)] lg:gap-14 lg:px-8">
+      <section class="min-w-0">
+        <div class="flex items-center gap-3">
+          <span class="grid h-11 w-11 place-items-center rounded-[12px] bg-primary text-white shadow-[0_8px_20px_rgb(37_99_235/0.3)]">
+            <UtensilsCrossed class="h-5 w-5" :stroke-width="2" />
+          </span>
+          <span class="flex flex-col leading-tight">
+            <strong class="text-lg font-extrabold tracking-tight">代号：餐厅</strong>
+            <small class="mt-0.5 text-[11px] font-semibold tracking-[0.14em] text-muted-foreground">辅助控制台</small>
+          </span>
         </div>
-        <Button v-if="view === 'home'" variant="outline" size="sm" @click="onLogout">
-          <LogOut class="h-4 w-4" /> 退出登录
-        </Button>
-      </div>
+
+        <h1 class="mt-8 text-[clamp(2rem,3.6vw,2.75rem)] font-extrabold leading-[1.16] tracking-[-0.02em]">
+          欢迎回来，<br>继续打理你的餐厅
+        </h1>
+        <p class="mt-4 max-w-[42ch] text-sm leading-[1.8] text-muted-foreground">
+          登录管理账号，查看许可有效期与游戏账号额度。熟悉的餐厅，换一种方式营业。
+        </p>
+
+        <ul class="mt-8 space-y-3">
+          <li
+            v-for="item in FEATURES"
+            :key="item.title"
+            class="surface flex items-start gap-3.5 px-4 py-3.5"
+          >
+            <span class="icon-chip" :style="{ '--chip': item.chip }">
+              <component :is="item.icon" class="h-4 w-4" :stroke-width="2" />
+            </span>
+            <span class="min-w-0">
+              <strong class="block text-sm font-bold">{{ item.title }}</strong>
+              <small class="mt-0.5 block text-xs leading-relaxed text-muted-foreground">{{ item.desc }}</small>
+            </span>
+          </li>
+        </ul>
+
+        <p class="mt-6 flex items-center gap-2 text-xs text-muted-foreground">
+          <CircleCheck class="h-3.5 w-3.5 text-success" :stroke-width="2" />
+          服务正常运行中 · 登录票据仅保存在本机
+        </p>
+      </section>
+
+      <section class="surface min-w-0 p-6 sm:p-8">
+        <Tabs v-model="activeTab" :tabs="tabItems" class="mb-6" />
+        <AnimatePresence mode="wait">
+          <motion.div
+            :key="view"
+            :initial="{ opacity: 0, y: 10 }"
+            :animate="{ opacity: 1, y: 0 }"
+            :exit="{ opacity: 0, y: -6 }"
+            :transition="{ duration: 0.24, ease: [0.165, 0.84, 0.44, 1] }"
+          >
+            <LoginView v-if="view === 'login'" @login="onLogin" @toast="onToast" @goto="goto" />
+            <RegisterView v-else-if="view === 'register'" @toast="onToast" @goto="goto" />
+            <RenewView v-else @toast="onToast" @goto="goto" />
+          </motion.div>
+        </AnimatePresence>
+      </section>
     </div>
-  </header>
-
-  <main v-if="view !== 'home'" class="relative z-10 mx-auto my-10 grid w-[min(1120px,calc(100%-32px))] overflow-hidden border border-ink bg-card shadow-hard-lg lg:grid-cols-[1fr_1fr]">
-    <section class="relative flex flex-col overflow-hidden bg-ink p-10 text-background">
-      <span class="font-mono text-[0.6875rem] font-bold uppercase tracking-[0.18em] text-butter">EST. 2009 · 经典回归</span>
-      <h1 class="mt-5 font-display text-[clamp(2.5rem,4vw,3.5rem)] font-bold leading-[1.08]">把餐厅<br>交给助手</h1>
-      <p class="mt-4 max-w-[34ch] text-sm leading-[1.8] text-background/80">
-        登录你的管理账号，查看许可有效期与游戏账号额度。熟悉的餐厅，换一种方式营业。
-      </p>
-
-      <BrandPanelScene />
-
-      <ul class="relative mt-auto space-y-2.5 pt-7">
-        <li v-for="(line, index) in ['账号许可与有效期一目了然', '游戏账号额度集中管理', '后续功能持续接入']" :key="line" class="flex items-baseline gap-3 border-t border-background/15 pt-2.5 text-xs text-background/80">
-          <span class="font-mono text-[0.625rem] text-butter">0{{ index + 1 }}</span>
-          {{ line }}
-        </li>
-      </ul>
-      <div class="pointer-events-none absolute bottom-[168px] right-8 grid h-[74px] w-[74px] -rotate-12 place-items-center rounded-full border-2 border-accent text-center font-mono text-[0.6875rem] leading-tight tracking-wider text-accent">
-        OPEN<br><span class="font-display tracking-normal">营业中</span>
-      </div>
-    </section>
-
-    <section class="p-9 sm:p-10">
-      <Tabs v-model="activeTab" :tabs="tabItems" class="mb-7" />
-      <AnimatePresence mode="wait">
-        <motion.div
-          :key="view"
-          :initial="{ opacity: 0, y: 12 }"
-          :animate="{ opacity: 1, y: 0 }"
-          :exit="{ opacity: 0, y: -8 }"
-          :transition="{ duration: 0.28, ease: [0.165, 0.84, 0.44, 1] }"
-        >
-          <LoginView v-if="view === 'login'" @login="onLogin" @toast="onToast" @goto="goto" />
-          <RegisterView v-else-if="view === 'register'" @toast="onToast" @goto="goto" />
-          <RenewView v-else @toast="onToast" @goto="goto" />
-        </motion.div>
-      </AnimatePresence>
-    </section>
-  </main>
-
-  <div v-else class="relative z-10">
-    <HomeView :account="account || {}" @toast="onToast" />
   </div>
 
   <AnimatePresence>
     <motion.div
       v-if="toastVisible"
       key="toast"
-      class="fixed bottom-7 left-1/2 z-50 max-w-[min(520px,calc(100%-32px))] border px-5 py-3 text-sm shadow-hard"
-      :class="toastError ? 'border-destructive bg-destructive text-white' : 'border-ink bg-ink text-background'"
-      :initial="{ opacity: 0, y: 16, x: '-50%' }"
+      class="fixed left-1/2 top-5 z-50 max-w-[min(520px,calc(100%-32px))] rounded-[10px] px-4 py-2.5 text-[13px] font-semibold shadow-pop"
+      :class="toastError ? 'bg-destructive text-white' : 'bg-[#0f172a] text-white'"
+      :initial="{ opacity: 0, y: -12, x: '-50%' }"
       :animate="{ opacity: 1, y: 0, x: '-50%' }"
-      :exit="{ opacity: 0, y: 12, x: '-50%' }"
-      :transition="{ duration: 0.24, ease: [0.165, 0.84, 0.44, 1] }"
+      :exit="{ opacity: 0, y: -8, x: '-50%' }"
+      :transition="{ duration: 0.22, ease: [0.165, 0.84, 0.44, 1] }"
       role="status"
       aria-live="polite"
     >

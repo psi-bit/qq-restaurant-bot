@@ -263,9 +263,16 @@ const gameError = ref('');
 const gameFormOpen = ref(false);
 const gameFormMode = ref('create');
 const gameSaving = ref(false);
-const importing = ref(false);
-const gameForm = ref({ id: '', name: '', passkey: '', accountValue: '', token: '', hashKey: '', wsToken: '' });
+const gameForm = ref({ id: '', name: '', qq: '', code: '' });
 const gameFormErrors = ref({});
+
+// 协议端通道（预留接口）
+const provider = ref({ configured: false, enabled: false, baseUrl: '', accessToken: '', hasToken: false, codeAction: '', codeField: '', appid: '' });
+const providerOpen = ref(false);
+const providerSaving = ref(false);
+const providerTesting = ref(false);
+const providerResult = ref(null);
+const providerTokenInput = ref('');
 
 const deleteOpen = ref(false);
 const deleteTarget = ref(null);
@@ -308,7 +315,7 @@ async function loadGameAccounts() {
 
 function openCreateGame() {
   gameFormMode.value = 'create';
-  gameForm.value = { id: '', name: '', passkey: '', accountValue: '', token: '', hashKey: '', wsToken: '' };
+  gameForm.value = { id: '', name: '', qq: '', code: '' };
   gameFormErrors.value = {};
   gameFormOpen.value = true;
 }
@@ -318,11 +325,8 @@ function openEditGame(item) {
   gameForm.value = {
     id: item.id,
     name: item.name,
-    passkey: '',
-    accountValue: item.accountValue || '',
-    token: '',
-    hashKey: '',
-    wsToken: '',
+    qq: item.qq || '',
+    code: '',
   };
   gameFormErrors.value = {};
   gameFormOpen.value = true;
@@ -334,39 +338,24 @@ function closeGameForm() {
   gameFormErrors.value = {};
 }
 
-async function importLatestCapture() {
-  importing.value = true;
-  const { status, data } = await api('/api/game/import-latest', { auth: true });
-  importing.value = false;
-  if (status !== 200 || !data.ok) {
-    emit('toast', { message: data.message || '导入失败，请先抓包并重开游戏', error: true });
-    return;
-  }
-  gameForm.value = {
-    ...gameForm.value,
-    accountValue: data.accountValue || gameForm.value.accountValue,
-    token: data.token || gameForm.value.token,
-    hashKey: data.hashKey || gameForm.value.hashKey,
-    wsToken: data.wsToken || gameForm.value.wsToken,
-  };
-  emit('toast', { message: '已导入最近一次抓包的登录凭证' });
+/** 从粘贴内容里取 code：支持纯 code，或含 code= 的完整回调链接 */
+function extractCode(raw) {
+  const text = String(raw || '').trim();
+  if (!text) return '';
+  const hit = text.match(/[?&#]code=([^&\s#]+)/i);
+  return hit ? decodeURIComponent(hit[1]) : text;
 }
 
 function validateGameForm() {
   const form = gameForm.value;
   const errors = {};
   const name = form.name.trim();
+  const code = extractCode(form.code);
   if (name.length < 2 || name.length > 32) errors.name = '账号名称需 2-32 个字符';
-  if (gameFormMode.value === 'create' && (form.passkey.length < 6 || form.passkey.length > 64)) {
-    errors.passkey = '通行密钥需 6-64 个字符';
-  }
-  if (form.passkey && (form.passkey.length < 6 || form.passkey.length > 64)) {
-    errors.passkey = '通行密钥需 6-64 个字符';
-  }
-  if (!/^[0-9A-Fa-f]{32}$/.test(form.accountValue.trim())) errors.accountValue = '账号标识需为 32 位十六进制';
-  if (!form.token.trim().startsWith('qq1.')) errors.token = '登录令牌需以 qq1. 开头';
-  if (form.hashKey && !/^\d{6,20}$/.test(form.hashKey.trim())) errors.hashKey = 'hash_key 需为 6-20 位数字';
-  if (form.wsToken && !/^[0-9a-fA-F]{32}$/.test(form.wsToken.trim())) errors.wsToken = '握手令牌需为 32 位十六进制';
+  if (form.qq.trim() && !/^\d{5,12}$/.test(form.qq.trim())) errors.qq = 'QQ 号需为 5-12 位数字';
+  if (code && !/^[0-9A-Za-z_-]{8,128}$/.test(code)) errors.code = 'Code 格式不对，请粘贴 code 本身或含 code= 的完整链接';
+  // 新建必须给 Code；修改时留空表示沿用现有凭证
+  if (gameFormMode.value === 'create' && !code) errors.code = '请填入登录 Code';
   gameFormErrors.value = errors;
   return Object.keys(errors).length === 0;
 }
@@ -377,11 +366,8 @@ async function submitGameForm() {
   const form = gameForm.value;
   const body = {
     name: form.name.trim(),
-    passkey: form.passkey,
-    accountValue: form.accountValue.trim(),
-    token: form.token.trim(),
-    hashKey: form.hashKey.trim(),
-    wsToken: form.wsToken.trim(),
+    qq: form.qq.trim(),
+    code: extractCode(form.code),
   };
   if (gameFormMode.value === 'edit') body.id = form.id;
 
@@ -396,6 +382,67 @@ async function submitGameForm() {
     return;
   }
   emit('toast', { message: data.message || '保存失败', error: true });
+}
+
+/* ------------------------- 协议端通道 ------------------------- */
+
+async function loadProvider() {
+  const { status, data } = await api('/api/game/provider', { auth: true });
+  if (status === 200 && data.ok) provider.value = data.provider;
+}
+
+function openProvider() {
+  providerResult.value = null;
+  providerTokenInput.value = '';
+  providerOpen.value = true;
+  loadProvider();
+}
+
+async function saveProvider() {
+  providerSaving.value = true;
+  const body = {
+    baseUrl: provider.value.baseUrl,
+    codeAction: provider.value.codeAction,
+    codeField: provider.value.codeField,
+    appid: provider.value.appid,
+    enabled: provider.value.enabled,
+  };
+  if (providerTokenInput.value.trim()) body.accessToken = providerTokenInput.value.trim();
+  const { status, data } = await api('/api/game/provider', { method: 'POST', body, auth: true });
+  providerSaving.value = false;
+  if (status === 200 && data.ok) {
+    provider.value = data.provider;
+    providerTokenInput.value = '';
+    emit('toast', { message: '协议端配置已保存' });
+    return;
+  }
+  emit('toast', { message: data.message || '保存失败', error: true });
+}
+
+async function testProvider() {
+  providerTesting.value = true;
+  providerResult.value = null;
+  const body = { baseUrl: provider.value.baseUrl };
+  if (providerTokenInput.value.trim()) body.accessToken = providerTokenInput.value.trim();
+  const { status, data } = await api('/api/game/provider/test', { method: 'POST', body, auth: true });
+  providerTesting.value = false;
+  if (status === 200 && data.ok) {
+    providerResult.value = data.result;
+    return;
+  }
+  providerResult.value = { ok: false, message: data.message || '测试失败' };
+}
+
+async function refreshCode(item) {
+  busyIds.value = { ...busyIds.value, [item.id]: true };
+  const { status, data } = await api('/api/game/accounts/refresh-code', { method: 'POST', body: { id: item.id }, auth: true });
+  busyIds.value = { ...busyIds.value, [item.id]: false };
+  if (status === 200 && data.ok) {
+    emit('toast', { message: data.message || '已取到新 Code' });
+    loadGameAccounts();
+    return;
+  }
+  emit('toast', { message: data.message || '取 Code 失败', error: true });
 }
 
 /** 切换当前查看的游戏账号：切换后其它页面都读这个账号的数据 */
@@ -490,7 +537,7 @@ onMounted(() => {
           {{ isAdmin ? '游戏账号本机暂存' : '仅显示游戏账号' }}
         </span>
       </div>
-      <span class="font-mono text-xs text-muted-foreground">SLOT / 账号</span>
+      
     </header>
 
     <div class="px-5 pt-4">
@@ -514,9 +561,14 @@ onMounted(() => {
             {{ gameAccounts.length }} 个 · {{ onlineGameCount }} 个在线
           </span>
         </div>
-        <Button size="sm" @click="openCreateGame">
-          <Plus class="h-3.5 w-3.5" /> 添加账号
-        </Button>
+        <div class="flex items-center gap-2">
+          <Button size="sm" variant="ghost" @click="openProvider">
+            协议端通道
+          </Button>
+          <Button size="sm" @click="openCreateGame">
+            <Plus class="h-3.5 w-3.5" /> 添加账号
+          </Button>
+        </div>
       </div>
 
       <Alert v-if="gameError" variant="destructive" class="mt-3">
@@ -525,12 +577,12 @@ onMounted(() => {
       </Alert>
 
       <div v-if="gameAccounts.length === 0" class="mt-4 flex min-h-[320px] flex-col items-center justify-center border border-dashed border-border px-5 text-center">
-        <div class="grid h-16 w-16 place-items-center border border-ink bg-butter">
-          <Gamepad2 class="h-7 w-7 text-ink" :stroke-width="1.6" />
+        <div class="grid h-16 w-16 place-items-center rounded-lg bg-primary/10">
+          <Gamepad2 class="h-7 w-7 text-primary" :stroke-width="1.6" />
         </div>
-        <h2 class="mt-5 font-display text-2xl font-bold">还没有游戏账号</h2>
+        <h2 class="mt-5 text-2xl font-extrabold">还没有游戏账号</h2>
         <p class="mt-2 max-w-md text-sm leading-relaxed text-muted-foreground">
-          点「添加账号」填写账号名称、通行密钥，再用「导入最近抓包」自动带入账号标识、登录令牌、hash_key 与握手令牌。
+          点「添加账号」填账号名称、QQ 号和登录 Code 即可上线；Code 一次性有效，登录成功后自动换出长期凭证。
         </p>
         <Button class="mt-5" size="sm" variant="accent" @click="openCreateGame">
           <Plus class="h-3.5 w-3.5" /> 添加账号
@@ -552,7 +604,7 @@ onMounted(() => {
               referrerpolicy="no-referrer"
               @error="brokenAvatars[item.id] = true"
             />
-            <span v-else class="font-display text-xl font-bold text-muted-foreground">{{ gameInitial(item) }}</span>
+            <span v-else class="text-xl font-bold text-muted-foreground">{{ gameInitial(item) }}</span>
           </div>
 
           <div class="min-w-0 flex-1">
@@ -562,6 +614,10 @@ onMounted(() => {
                 <p class="mt-0.5 truncate font-mono text-[0.625rem] text-muted-foreground">
                   {{ item.playerName || '未登录' }}<template v-if="item.level"> · Lv.{{ item.level }}</template>
                   <template v-if="item.accountShort"> · {{ item.accountShort }}</template>
+                </p>
+                <p class="mt-0.5 truncate font-mono text-[0.5625rem] text-muted-foreground">
+                  <template v-if="item.qq">QQ {{ item.qq }} · </template>
+                  凭证：{{ item.hasCode ? '待用 Code' : item.hasToken ? '长期令牌' : '无' }}
                 </p>
                 <p v-if="item.ownerEmail" class="mt-0.5 truncate font-mono text-[0.5625rem] text-muted-foreground">
                   归属 {{ item.ownerEmail }}
@@ -590,6 +646,16 @@ onMounted(() => {
               </Button>
               <Button size="sm" variant="ghost" class="px-1.5 text-[0.625rem]" @click="openEditGame(item)">
                 <UserCog class="h-3 w-3" /> 修改账号
+              </Button>
+              <Button
+                v-if="item.qq"
+                size="sm"
+                variant="ghost"
+                class="px-1.5 text-[0.625rem]"
+                :disabled="busyIds[item.id]"
+                @click="refreshCode(item)"
+              >
+                <RefreshCw class="h-3 w-3" /> 取 Code
               </Button>
               <Button
                 size="sm"
@@ -765,71 +831,37 @@ onMounted(() => {
   <Modal
     :open="gameFormOpen"
     :title="gameFormMode === 'create' ? '添加游戏账号' : '修改游戏账号'"
-    :subtitle="gameFormMode === 'create' ? '填名称与通行密钥，再导入抓包凭证' : '修改后会自动用新令牌重连'"
+    :subtitle="gameFormMode === 'create' ? '账号名称 + QQ 号 + 登录 Code 即可上线' : '修改后会自动用新凭证重连'"
     @close="closeGameForm"
   >
     <div class="space-y-4">
-      <div class="flex items-center justify-between gap-2 border border-border bg-muted/30 px-3 py-2">
-        <p class="text-[0.6875rem] leading-relaxed text-muted-foreground">
-          抓包开着、游戏刚登录过时，可以直接导入凭证
-        </p>
-        <Button size="sm" variant="ghost" class="shrink-0 px-2 text-[0.6875rem]" :disabled="importing" @click="importLatestCapture">
-          <RefreshCw class="h-3 w-3" /> {{ importing ? '导入中…' : '导入最近抓包' }}
-        </Button>
-      </div>
-
-      <div class="grid gap-3 sm:grid-cols-2">
-        <div>
-          <Label for="game-name">账号名称</Label>
-          <Input id="game-name" v-model="gameForm.name" placeholder="例如：主号" maxlength="32" class="mt-1.5" />
-          <p v-if="gameFormErrors.name" class="mt-1 font-mono text-[0.6875rem] text-destructive">{{ gameFormErrors.name }}</p>
-        </div>
-        <div>
-          <Label for="game-passkey">通行密钥</Label>
-          <Input
-            id="game-passkey"
-            v-model="gameForm.passkey"
-            :placeholder="gameFormMode === 'create' ? '6-64 个字符' : '留空表示不修改'"
-            maxlength="64"
-            class="mt-1.5"
-          />
-          <p v-if="gameFormErrors.passkey" class="mt-1 font-mono text-[0.6875rem] text-destructive">{{ gameFormErrors.passkey }}</p>
-          <p v-else class="mt-1 font-mono text-[0.6875rem] text-muted-foreground">仅保存 scrypt 哈希，不存明文</p>
-        </div>
+      <div>
+        <Label for="game-name">账号名称</Label>
+        <Input id="game-name" v-model="gameForm.name" placeholder="例如：主号" maxlength="32" class="mt-1.5" />
+        <p v-if="gameFormErrors.name" class="mt-1 font-mono text-[0.6875rem] text-destructive">{{ gameFormErrors.name }}</p>
+        <p v-else class="mt-1 font-mono text-[0.6875rem] text-muted-foreground">只用来在列表里区分账号</p>
       </div>
 
       <div>
-        <Label for="game-account">账号标识 account_value</Label>
-        <Input id="game-account" v-model="gameForm.accountValue" placeholder="32 位十六进制，例如 8D7D…" maxlength="32" class="mt-1.5" />
-        <p v-if="gameFormErrors.accountValue" class="mt-1 font-mono text-[0.6875rem] text-destructive">{{ gameFormErrors.accountValue }}</p>
-        <p v-else class="mt-1 font-mono text-[0.6875rem] text-muted-foreground">来自连接地址的 account_value，也用于头像</p>
+        <Label for="game-qq">QQ 号</Label>
+        <Input id="game-qq" v-model="gameForm.qq" placeholder="用于后续取 Code 和票据刷新" maxlength="12" class="mt-1.5" />
+        <p v-if="gameFormErrors.qq" class="mt-1 font-mono text-[0.6875rem] text-destructive">{{ gameFormErrors.qq }}</p>
+        <p v-else class="mt-1 font-mono text-[0.6875rem] text-muted-foreground">配了协议端后可一键换新 Code</p>
       </div>
 
       <div>
-        <Label for="game-token">登录令牌 token</Label>
+        <Label for="game-code">登录 Code</Label>
         <textarea
-          id="game-token"
-          v-model="gameForm.token"
+          id="game-code"
+          v-model="gameForm.code"
           rows="3"
-          placeholder="qq1.…（CSLogin.req 里的那串）"
+          placeholder="粘贴 Code，或包含 code= 的完整回调链接"
           class="mt-1.5 w-full resize-y border border-input bg-transparent px-2 py-2 font-mono text-[0.6875rem] leading-relaxed text-foreground outline-none focus:border-primary"
         />
-        <p v-if="gameFormErrors.token" class="mt-1 font-mono text-[0.6875rem] text-destructive">{{ gameFormErrors.token }}</p>
-        <p v-else class="mt-1 font-mono text-[0.6875rem] text-muted-foreground">加密存盘；修改账号时可留空表示沿用旧令牌</p>
-      </div>
-
-      <div class="grid gap-3 sm:grid-cols-2">
-        <div>
-          <Label for="game-hash">hash_key</Label>
-          <Input id="game-hash" v-model="gameForm.hashKey" placeholder="例如 132010114800000" maxlength="20" class="mt-1.5" />
-          <p v-if="gameFormErrors.hashKey" class="mt-1 font-mono text-[0.6875rem] text-destructive">{{ gameFormErrors.hashKey }}</p>
-        </div>
-        <div>
-          <Label for="game-ws">握手令牌 token（首次进场）</Label>
-          <Input id="game-ws" v-model="gameForm.wsToken" placeholder="32 位十六进制，可空" maxlength="32" class="mt-1.5" />
-          <p v-if="gameFormErrors.wsToken" class="mt-1 font-mono text-[0.6875rem] text-destructive">{{ gameFormErrors.wsToken }}</p>
-          <p v-else class="mt-1 font-mono text-[0.6875rem] text-muted-foreground">连接地址里 token= 的值，留空则用 account_value 续连</p>
-        </div>
+        <p v-if="gameFormErrors.code" class="mt-1 font-mono text-[0.6875rem] text-destructive">{{ gameFormErrors.code }}</p>
+        <p v-else class="mt-1 font-mono text-[0.6875rem] text-muted-foreground">
+          一次性有效、约 5 分钟过期。登录成功后会从 CSLogin.res 换出长期凭证，之后重连不再需要 Code。
+        </p>
       </div>
 
       <Alert variant="info">
@@ -843,8 +875,71 @@ onMounted(() => {
     <template #footer>
       <Button variant="ghost" size="sm" :disabled="gameSaving" @click="closeGameForm">取消</Button>
       <Button size="sm" :loading="gameSaving" @click="submitGameForm">
-        <Check class="h-3.5 w-3.5" /> {{ gameFormMode === 'create' ? '确认添加' : '保存修改' }}
+        <Check class="h-3.5 w-3.5" /> {{ gameFormMode === 'create' ? '保存并启动' : '保存修改' }}
       </Button>
+    </template>
+  </Modal>
+
+  <Modal
+    :open="providerOpen"
+    title="协议端通道"
+    subtitle="对接你自己跑的 OneBot 兼容协议端，用于自动取登录 Code"
+    @close="providerOpen = false"
+  >
+    <div class="space-y-4">
+      <Alert variant="info">
+        <template #icon><CircleAlert class="mt-0.5 h-4 w-4 shrink-0" /></template>
+        <p class="text-sm leading-relaxed">
+          本项目不内置、不分发任何第三方 QQ 协议端。请自行部署后把地址填在这里。
+        </p>
+      </Alert>
+
+      <div>
+        <Label for="provider-url">协议端地址</Label>
+        <Input id="provider-url" v-model="provider.baseUrl" placeholder="http://127.0.0.1:3000" class="mt-1.5" />
+      </div>
+
+      <div>
+        <Label for="provider-token">访问令牌</Label>
+        <Input
+          id="provider-token"
+          v-model="providerTokenInput"
+          :placeholder="provider.hasToken ? '已保存，留空表示不修改' : 'OneBot access_token'"
+          class="mt-1.5"
+        />
+        <p class="mt-1 font-mono text-[0.6875rem] text-muted-foreground">只存本机 config/provider.json，接口不回显明文</p>
+      </div>
+
+      <div class="grid gap-3 sm:grid-cols-2">
+        <div>
+          <Label for="provider-action">取 Code 的 action</Label>
+          <Input id="provider-action" v-model="provider.codeAction" placeholder="get_mini_app_code" class="mt-1.5" />
+        </div>
+        <div>
+          <Label for="provider-field">取值路径</Label>
+          <Input id="provider-field" v-model="provider.codeField" placeholder="data.code,code" class="mt-1.5" />
+        </div>
+      </div>
+
+      <div v-if="providerResult" class="border border-border bg-muted/30 px-3 py-2">
+        <p class="font-mono text-[0.6875rem]" :class="providerResult.ok ? 'text-success' : 'text-destructive'">
+          {{ providerResult.ok ? '连接正常' : '连接失败' }}
+          <span v-if="providerResult.elapsedMs != null"> · {{ providerResult.elapsedMs }}ms</span>
+        </p>
+        <p v-if="providerResult.bot" class="mt-1 font-mono text-[0.6875rem] text-muted-foreground">
+          协议端账号：{{ providerResult.bot.nickname }}（{{ providerResult.bot.userId }}）
+        </p>
+        <p v-else-if="providerResult.message" class="mt-1 font-mono text-[0.6875rem] text-muted-foreground">
+          {{ providerResult.message }}
+        </p>
+      </div>
+    </div>
+
+    <template #footer>
+      <Button variant="ghost" size="sm" :disabled="providerTesting" @click="testProvider">
+        {{ providerTesting ? '测试中…' : '测试连接' }}
+      </Button>
+      <Button size="sm" :loading="providerSaving" @click="saveProvider">保存</Button>
     </template>
   </Modal>
 
@@ -899,15 +994,15 @@ onMounted(() => {
             v-for="option in ROLE_OPTIONS"
             :key="option.value"
             type="button"
-            class="flex flex-col items-start gap-1.5 border px-3 py-2.5 text-left transition-colors duration-150"
+            class="flex flex-col items-start gap-1.5 rounded-[10px] border px-3 py-2.5 text-left transition-colors duration-150"
             :class="roleForm === option.value
-              ? 'border-ink bg-muted/60'
+              ? 'border-primary bg-primary/5'
               : 'border-border hover:bg-muted/40'"
             @click="roleForm = option.value"
           >
             <span class="flex w-full items-center justify-between gap-2">
               <Badge :variant="`role-${option.value}`">{{ option.label }}</Badge>
-              <Check v-if="roleForm === option.value" class="h-3.5 w-3.5 text-ink" />
+              <Check v-if="roleForm === option.value" class="h-3.5 w-3.5 text-primary" />
             </span>
             <span class="text-[0.625rem] leading-relaxed text-muted-foreground">{{ option.desc }}</span>
           </button>
@@ -923,9 +1018,9 @@ onMounted(() => {
               v-for="option in BAN_OPTIONS"
               :key="option.value"
               type="button"
-              class="border px-2 py-2 text-center text-xs font-semibold transition-colors duration-150"
+              class="rounded-[9px] border px-2 py-2 text-center text-xs font-semibold transition-colors duration-150"
               :class="banForm.type === option.value
-                ? 'border-ink bg-ink text-background'
+                ? 'border-primary bg-primary text-white'
                 : 'border-border hover:bg-muted'"
               @click="banForm.type = option.value"
             >

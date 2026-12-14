@@ -9,7 +9,7 @@ const attrs = useAttrs();
 <template>
   <label
     v-bind="attrs"
-    :class="cn('block font-mono text-[0.6875rem] font-bold uppercase tracking-[0.12em] text-muted-foreground', attrs.class)"
+    :class="cn('block text-xs font-semibold text-muted-foreground', attrs.class)"
   >
     <slot />
   </label>

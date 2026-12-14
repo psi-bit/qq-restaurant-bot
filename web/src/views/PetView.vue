@@ -123,7 +123,7 @@ onMounted(() => load(true, false));
               class="h-full w-full object-contain"
               @error="petIconBroken = true"
             />
-            <span v-else class="font-display text-3xl font-bold text-foreground/40">
+            <span v-else class="text-3xl font-extrabold text-foreground/40">
               {{ petInfo ? petInfo.name.slice(0, 1) : '宠' }}
             </span>
             <span

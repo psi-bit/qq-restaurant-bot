@@ -207,7 +207,7 @@ onMounted(() => load(false));
           type="button"
           class="flex items-center gap-1.5 border px-3 py-1.5 text-xs font-semibold transition-colors duration-200 ease-out-quart"
           :class="tab === t.id
-            ? 'border-ink bg-ink text-background'
+            ? 'border-primary bg-primary text-white'
             : 'border-border bg-transparent text-muted-foreground hover:bg-muted'"
           @click="switchTab(t.id)"
         >
@@ -259,7 +259,7 @@ onMounted(() => load(false));
           type="button"
           class="border px-2.5 py-1 text-[0.6875rem] transition-colors duration-200 ease-out-quart"
           :class="currentSort() === s.id
-            ? 'border-ink bg-ink text-background'
+            ? 'border-primary bg-primary text-white'
             : 'border-border bg-card text-muted-foreground hover:bg-muted'"
           @click="setSort(s.id)"
         >
@@ -334,7 +334,7 @@ onMounted(() => load(false));
             type="button"
             class="flex items-center gap-1 border px-2 py-1 text-[0.625rem] transition-colors"
             :class="picked.get(row.uid) === 1
-              ? 'border-ink bg-ink text-background'
+              ? 'border-primary bg-primary text-white'
               : 'border-border bg-card text-muted-foreground hover:bg-muted'"
             :disabled="!canOperate"
             @click="togglePick(row.uid, 1)"
@@ -345,7 +345,7 @@ onMounted(() => load(false));
             type="button"
             class="flex items-center gap-1 border px-2 py-1 text-[0.625rem] transition-colors"
             :class="picked.get(row.uid) === 2
-              ? 'border-ink bg-ink text-background'
+              ? 'border-primary bg-primary text-white'
               : 'border-border bg-card text-muted-foreground hover:bg-muted'"
             :disabled="!canOperate"
             @click="togglePick(row.uid, 2)"
@@ -435,7 +435,7 @@ onMounted(() => load(false));
           <button
             type="button"
             class="border px-2 py-1 text-[0.625rem] transition-colors disabled:opacity-45"
-            :class="row.job === 1 ? 'border-ink bg-ink text-background' : 'border-border bg-card text-muted-foreground hover:bg-muted'"
+            :class="row.job === 1 ? 'border-primary bg-primary text-white' : 'border-border bg-card text-muted-foreground hover:bg-muted'"
             :disabled="!canOperate || row.job === 1"
             @click="setJob(row, 1)"
           >
@@ -444,7 +444,7 @@ onMounted(() => load(false));
           <button
             type="button"
             class="border px-2 py-1 text-[0.625rem] transition-colors disabled:opacity-45"
-            :class="row.job === 2 ? 'border-ink bg-ink text-background' : 'border-border bg-card text-muted-foreground hover:bg-muted'"
+            :class="row.job === 2 ? 'border-primary bg-primary text-white' : 'border-border bg-card text-muted-foreground hover:bg-muted'"
             :disabled="!canOperate || row.job === 2"
             @click="setJob(row, 2)"
           >

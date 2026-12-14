@@ -19,7 +19,7 @@ const attrs = useAttrs();
     :type="type"
     :value="modelValue"
     :aria-invalid="invalid || undefined"
-    class="w-full border-0 border-b bg-transparent px-0 py-2.5 text-base text-foreground outline-none transition-[border-color,box-shadow] duration-200 ease-out-quart placeholder:text-muted-foreground/70 focus:border-primary focus:ring-0"
+    class="h-10 w-full rounded-[9px] border bg-card px-3 text-sm text-foreground outline-none transition-[border-color,box-shadow] duration-200 ease-out-quart placeholder:text-muted-foreground/70 focus:border-primary focus:shadow-[0_0_0_3px_rgb(59_130_246/0.16)]"
     :class="[invalid ? 'border-destructive' : 'border-input', attrs.class]"
     @input="emit('update:modelValue', $event.target.value)"
   >
