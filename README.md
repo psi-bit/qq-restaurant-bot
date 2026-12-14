@@ -10,6 +10,12 @@ Node.js + Vue 3 实现的 QQ 经典餐厅辅助管理台，含菜谱、员工、
 
 登录与注册使用 4 位验证码：签发后 5 分钟内有效，输错不会销毁验证码，只有主动重发才作废旧码；同一邮箱两次重发需间隔 60 秒，连续输错 5 次会锁死该码。未配置 `config/mail.json` 时为演示模式，验证码直接显示在页面上。
 
+登录失败一律回同一句「账号或密码错误」，不告诉还剩几次，也不区分账号是否存在；连错 5 次锁定 5 分钟，不存在的邮箱同样会被锁，避免用回包差异枚举账号。账号状态（过期、封禁）只在密码正确后才提示。
+
+「设置」页顶部有「基础设置 / 账号设置」两个分区：基础设置是原有的自动化开关与检测间隔；账号设置可以修改当前登录账号的密码（新密码不能与原密码相同，也过不了 123456 这类弱口令）、开关「免验证登录」（开启后登录只要账号密码，开关时需二次确认且确定按钮 10 秒后才能按；登录页不会提示某个账号开了免验证，验证码框对所有人一致显示并可留空，是否需要验证码由服务端判断，避免被人拿来筛选防护更弱的账号），以及用注册卡密延长可登录时间、用额度卡密增加可用游戏账号数。账号过期登不进去时，可在登录页的「续费许可」里凭账号 + 注册卡密直接续期。
+
+游戏账号不再需要通行密钥：添加或修改账号时填账号名称、QQ 号和登录 Code 即可，Code 一次性有效，登录成功后自动换出长期凭证。
+
 ## 项目截图
 
 ### 工作台
@@ -76,7 +82,7 @@ cp server/game/frames.example.json server/game/frames.json   # Windows 用 copy
 
 `frames.json` 是脱敏模板（登录令牌为占位符），运行时会被导入的真实凭证覆盖。账号、会话等运行时数据保存在 `data/`，首次启动自动生成；`HTTPS=1` 时还需在 `certs/` 放置 `key.pem` 与 `cert.pem`。
 
-抓包与令牌工具未随仓库分发。管理台的「导入最近抓包」依赖 `app/capture/flows.jsonl`，如需该功能请自行准备该文件；也可直接在账号管理里填写令牌。
+抓包与令牌工具未随仓库分发。游戏账号现在只用登录 Code 上线：账号管理里填账号名称、QQ 号和 Code，或让 App 把抓到的凭证 POST 到 `/api/app/push`，由服务器自动命名。
 
 ### Windows
 
@@ -169,17 +175,29 @@ docker run -d --name qq-restaurant-bot -p 3010:3010 \
 
 ### 客户端接入（App 会话令牌）
 
-每次网页登录会生成一枚 `qrs_` 开头的会话令牌，显示在左侧栏最下方，可显示、复制与重置。
+每次网页登录会生成一枚 16 位纯字母的会话令牌，显示在左侧栏最下方，可显示、复制与重置。
 后续制作手机 App 时，客户端凭这枚令牌直接读取该网页账号名下所有游戏账号的令牌信息，无需网页登录态、也无需再启动独立的抓包令牌服务：
 
 ```http
 GET /api/app/token
-X-App-Token: qrs_xxxxxxxx
+X-App-Token: AbCdEfGhIjKlMnOp
 ```
 
 也可用 `Authorization: Bearer <会话令牌>`。返回 `items[]`，每项含 `name`、`accountValue`、`token`（`qq1.` 开头）、`wsToken`、`hashKey`、`status` 与 `updatedAt`。配套接口：`GET /api/app/session`（网页端读取/展示）、`POST /api/app/session/rotate`（重置）。
 
 令牌随登录会话过期（7 天），退出登录、账号封禁/删除或重置后旧令牌立即失效。该令牌等价于游戏登录凭证，等同于密码保管，不要公开或写进客户端代码。
+
+App 也可以把抓到的登录 Code 直接推给服务器，由服务器建号并自动命名：
+
+```http
+POST /api/app/push
+X-App-Token: AbCdEfGhIjKlMnOp
+Content-Type: application/json
+
+{ "code": "抓到的登录 Code 或含 code= 的完整链接", "qq": "可选" }
+```
+
+命名取 1-99999 里最小的空闲序号，删除空出的号会被下一个补上（现有 1、2、4、5 时下一个是 3）。建好的账号不会自动上线，需要在「账号」页手动启动。限流 30 次/分钟/IP。
 
 ## 项目架构
 
@@ -194,6 +212,7 @@ X-App-Token: qrs_xxxxxxxx
 | `server/game/proto.js` / `ws.js` | protobuf 帧编解码（含 BigInt 精度）与 WebSocket 帧读写、`waitFor` 回包匹配 |
 | `server/game/manager.js` / `store.js` | 业务封装与账号作用域、游戏账号运行时状态持久化 |
 | `server/game/automation.js` | 13 项自动化配置、间隔校验、15 秒调度 tick 与场景锁执行器 |
+| `server/game/provider.js` | 协议端通道（OneBot 风格 HTTP）：连通性测试与按 QQ 号取小程序登录 Code |
 | `server/game/{dish,staff,pet,friend,dex,profile,gourmet,config}.js` | 各功能页的数据视图构建与配置映射 |
 | `server/game/data/Res*.json` | 从客户端配置表导出的菜品、宠物、任务、图鉴等静态数据 |
 | `server/game/frames.example.json` | 脱敏后的请求帧模板（复制为 `frames.json` 使用） |
@@ -207,19 +226,19 @@ X-App-Token: qrs_xxxxxxxx
 
 ## 代码结构
 
-按 git 跟踪的手写源码统计（排除 `package-lock.json` 与 `server/game/data/Res*.json` 等导出数据），共 78 个文本文件、约 16061 行：
+按 git 跟踪的手写源码统计（排除 `package-lock.json` 与 `server/game/data/Res*.json` 等导出数据），共 80 个文本文件、约 17215 行：
 
 | 类型 | 文件数 | 行数 | 行数占比 | 用途 |
 | --- | --- | --- | --- | --- |
-| JavaScript（.js/.mjs） | 38 | 9015 | 56.1% | 后端协议、接口、调度与工具脚本 |
-| Vue 单文件组件（.vue） | 28 | 6426 | 40.0% | 前端页面与组件 |
-| Markdown | 3 | 319 | 2.0% | 说明文档 |
-| CSS | 1 | 94 | 0.6% | 全局样式 |
+| JavaScript（.js/.mjs） | 39 | 9569 | 55.6% | 后端协议、接口、调度与工具脚本 |
+| Vue 单文件组件（.vue） | 29 | 7026 | 40.8% | 前端页面与组件 |
+| Markdown | 3 | 319 | 1.9% | 说明文档 |
+| CSS | 1 | 94 | 0.5% | 全局样式 |
 | JSON 配置示例 | 3 | 82 | 0.5% | 帧模板示例、邮件配置示例 |
-| 批处理（.bat） | 4 | 111 | 0.7% | Windows 后台启停与开发脚本 |
+| 批处理（.bat） | 4 | 111 | 0.6% | Windows 后台启停与开发脚本 |
 | HTML | 1 | 14 | 0.1% | 前端页面入口 |
 
-技术栈：Node.js（原生 http/https、protobuf 帧编解码）+ Vue 3 + Vite + Tailwind CSS，前端构建与启动脚本涉及少量批处理、CSS 与 Markdown。若把导出的 `Res*.json` 数据表与 `package-lock.json` 一并计入，文本文件共 98 个、60617 行，其中 JSON 占 73.6%、JavaScript 14.8%、Vue 10.6%。另有 653 个二进制资源（PNG 图标与项目截图等，约 20.8 MB），仓库合计 749 个文件。
+技术栈：Node.js（原生 http/https、protobuf 帧编解码）+ Vue 3 + Vite + Tailwind CSS，前端构建与启动脚本涉及少量批处理、CSS 与 Markdown。若把导出的 `Res*.json` 数据表与 `package-lock.json` 一并计入，文本文件共 101 个、61776 行，其中 JSON 占 72.2%、JavaScript 15.5%、Vue 11.4%。另有 653 个二进制资源（PNG 图标与项目截图等，约 20.8 MB），仓库合计 749 个文件。
 
 ## 版权声明
 
