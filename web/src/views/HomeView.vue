@@ -9,7 +9,7 @@ import {
   TrendingUp, ChefHat, ScrollText, ListFilter, CircleX, CircleAlert,
   Minus, Plus,
   KeyRound, Copy, Eye, EyeOff, RotateCcw, Smartphone,
-  UtensilsCrossed, Menu, LogOut,
+  UtensilsCrossed, Menu, LogOut, Bot, ChevronDown, ChevronUp,
 } from '@lucide/vue';
 import Card from '../components/ui/Card.vue';
 import Badge from '../components/ui/Badge.vue';
@@ -29,6 +29,7 @@ import FriendView from './FriendView.vue';
 import DexView from './DexView.vue';
 import ProfileView from './ProfileView.vue';
 import SettingsView from './SettingsView.vue';
+import AutomationView from './AutomationView.vue';
 
 const props = defineProps({
   account: { type: Object, default: () => ({}) },
@@ -448,6 +449,7 @@ const BASE_NAV_GROUPS = [
     items: [
       { id: 'cardkeys', label: '卡密', icon: Ticket },
       { id: 'account', label: '账号', icon: CircleUserRound },
+      { id: 'automation', label: '自动化', icon: Bot },
       { id: 'settings', label: '设置', icon: Settings },
     ],
   },
@@ -473,7 +475,7 @@ const allNavItems = computed(() => navGroups.value.flatMap((group) => group.item
 const activeModule = computed(() => allNavItems.value.find((item) => item.id === activeNav.value) || allNavItems.value[0] || { label: '主页', icon: House });
 const isHome = computed(() => activeNav.value === 'home');
 
-const BUILT_PAGES = ['home', 'profile', 'recipes', 'cardkeys', 'account', 'shop', 'staff', 'pets', 'friends', 'collection', 'settings'];
+const BUILT_PAGES = ['home', 'profile', 'recipes', 'cardkeys', 'account', 'shop', 'staff', 'pets', 'friends', 'collection', 'settings', 'automation'];
 
 function selectNav(item) {
   if (ADMIN_ONLY.includes(item.id) && !isAdmin.value) {
@@ -505,6 +507,8 @@ function onAccountSwitched(payload) {
 /* ---------------------- App 会话令牌（左侧栏最下方） ---------------------- */
 const appSessionInfo = ref(null);
 const appTokenShown = ref(false);
+/** 令牌详情默认收起：矮视口下底部卡片会把导航挤到没法用 */
+const appPanelOpen = ref(false);
 const appTokenBusy = ref(false);
 let appTokenTimer = null;
 
@@ -677,9 +681,12 @@ onUnmounted(() => {
             <Button variant="outline" size="sm" class="flex-1" :loading="appTokenBusy" @click="rotateAppToken">
               <RotateCcw class="h-3 w-3" /> 重置令牌
             </Button>
+            <Button variant="ghost" size="sm" :aria-label="appPanelOpen ? '收起详情' : '展开详情'" @click="appPanelOpen = !appPanelOpen">
+              <component :is="appPanelOpen ? ChevronUp : ChevronDown" class="h-3.5 w-3.5" />
+            </Button>
           </div>
 
-          <dl class="mt-2 space-y-1 border-t border-border pt-2 text-[10.5px]">
+          <dl v-if="appPanelOpen" class="mt-2 space-y-1 border-t border-border pt-2 text-[10.5px]">
             <div class="flex items-start justify-between gap-2">
               <dt class="text-muted-foreground">有效期至</dt>
               <dd class="font-mono font-semibold tabular-nums">{{ appTokenExpiry || '—' }}</dd>
@@ -690,7 +697,7 @@ onUnmounted(() => {
             </div>
           </dl>
 
-          <div class="mt-2 border-t border-border pt-2">
+          <div v-if="appPanelOpen" class="mt-2 border-t border-border pt-2">
             <span class="text-[10px] font-bold tracking-[0.08em] text-muted-foreground">客户端接口 · GET</span>
             <div class="mt-1 flex items-start gap-1.5">
               <code class="min-w-0 flex-1 break-all font-mono text-[10px] leading-relaxed">{{ appSessionInfo?.endpoint || '—' }}</code>
@@ -792,6 +799,12 @@ onUnmounted(() => {
         :key="accountEpoch"
         v-else-if="activeNav === 'profile'"
         :account="account"
+        @toast="forwardToast"
+      />
+
+      <AutomationView
+        :key="accountEpoch"
+        v-else-if="activeNav === 'automation'"
         @toast="forwardToast"
       />
 

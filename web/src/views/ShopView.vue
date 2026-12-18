@@ -136,7 +136,8 @@ function openBuy(goods) {
     return;
   }
   if (!affordable(goods)) {
-    emit('toast', { message: `点券不足：需要 ${fmtNumber(costOf(goods))}，当前 ${fmtNumber(coupon.value)}`, error: true });
+    const unit = goods.currencyName || '点券';
+    emit('toast', { message: `${unit}不足：需要 ${fmtNumber(costOf(goods))}，当前 ${fmtNumber(coupon.value)}`, error: true });
     return;
   }
   target.value = goods;
@@ -263,7 +264,7 @@ onMounted(() => load(true));
             <span class="font-mono text-[0.625rem] text-muted-foreground">价格</span>
             <p class="text-xl font-bold leading-none tabular-nums">
               <template v-if="goods.free">免费</template>
-              <template v-else>{{ fmtNumber(goods.price) }} <span class="text-xs font-normal text-muted-foreground">点券</span></template>
+              <template v-else>{{ fmtNumber(goods.price) }} <span class="text-xs font-normal text-muted-foreground">{{ goods.currencyName || '点券' }}</span></template>
             </p>
             <span v-if="limitText(goods)" class="mt-1 block font-mono text-[0.625rem] text-muted-foreground">
               {{ limitText(goods) }}
@@ -277,7 +278,7 @@ onMounted(() => load(true));
           >
             <Lock v-if="!isAdmin" class="h-3 w-3" />
             <template v-else-if="outOfStock(goods)">{{ goods.free ? '今日已领' : '已达限购' }}</template>
-            <template v-else-if="!affordable(goods)">点券不足</template>
+            <template v-else-if="!affordable(goods)">{{ goods.currencyName || '点券' }}不足</template>
             <template v-else>{{ goods.free ? '领取' : '购买' }}</template>
           </Button>
         </div>
@@ -307,7 +308,7 @@ onMounted(() => load(true));
         </div>
         <div class="flex items-center justify-between border border-border bg-muted/30 px-3 py-2">
           <span class="flex items-center gap-2 text-xs text-muted-foreground">
-            <Gem class="h-3.5 w-3.5" /> 消耗点券
+            <Gem class="h-3.5 w-3.5" /> 消耗{{ (target && target.currencyName) || '点券' }}
           </span>
           <span class="font-display text-base font-bold tabular-nums">
             <template v-if="target.free">免费</template>
@@ -320,7 +321,7 @@ onMounted(() => load(true));
         </div>
         <p class="text-[0.6875rem] leading-relaxed text-muted-foreground">
           <template v-if="target.free">该操作会通过游戏账号实时领取，免费档每日限 1 次，领完当日不再可领。</template>
-          <template v-else>该操作会通过游戏账号实时购买，点券将被真实扣除，且不可撤销。</template>
+          <template v-else>该操作会通过游戏账号实时购买，{{ (target && target.currencyName) || '点券' }}将被真实扣除，且不可撤销。</template>
         </p>
       </div>
       <template #footer>

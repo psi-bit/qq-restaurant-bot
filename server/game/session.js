@@ -13,6 +13,7 @@ const FLOWS_FILE = path.join(ROOT, 'app', 'capture', 'flows.jsonl');
 // 大胃王物品（名称唯一真源：server/game/gourmet.js，按 itemId 推导）
 const { GOURMET_ITEMS, gourmetName } = require('./gourmet');
 const gameConfig = require('./config');
+const gameVersion = require('./version');
 const HEARTBEAT_MS = 5000;
 const RETRY_MS = 8000;
 const APPID = '28960';
@@ -64,30 +65,93 @@ function loadTemplates() {
   for (const key of ['shopDef', 'shopList', 'shopBuy']) {
     if (cached[key]) out[key] = Buffer.from(cached[key].b64, 'base64');
   }
+  // 模板里的版本号可能落后于现网：按「设置」里保存的版本统一覆盖
+  return gameVersion.applyToTemplates(out);
+}
+
+/** 解析帧头 PkgHead：{ msgId, retCode }（field 1 = MsgID，field 3 = int32 RetCode） */
+function parsePkgHead(buf) {
+  if (!Buffer.isBuffer(buf) || buf.length < 12) return { msgId: '', retCode: 0 };
+  const headLen = buf.readUInt32LE(0);
+  if (12 + headLen > buf.length) return { msgId: '', retCode: 0 };
+  const fields = proto.parse(buf.subarray(12, 12 + headLen));
+  const msgField = fields.find((f) => f.field === 1 && f.wire === 2);
+  const retField = fields.find((f) => f.field === 3 && f.wire === 0);
+  const retCode = retField
+    ? Number(BigInt.asIntN(32, retField.big != null ? retField.big : BigInt(retField.value || 0)))
+    : 0;
+  return {
+    msgId: msgField ? msgField.bytes.toString('latin1') : '',
+    retCode,
+  };
+}
+
+/** 从 login 模板里取 clientVersion（field 7），缺省用设置里的当前版本 */
+function templateClientVersion(template) {
+  const fallback = gameVersion.getConfig().version;
+  try {
+    const body = proto.parseFrame(template);
+    const ver = body.find((f) => f.field === 7 && f.wire === 2);
+    const text = ver ? ver.bytes.toString('latin1').trim() : '';
+    return text || fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+/**
+ * 构造 CSGetAccount.req：用小程序一次性 code 换取 uid(hashKey) / openId / qq1. 长期令牌。
+ * 协议结构（实证抓包与客户端源码）：
+ *   1: platform(2=QQ), 2: openId(""), 3: token(code), 4: sessionKey(""), 6: clientVersion
+ */
+function buildGetAccountFrame(template, code) {
+  const body = proto.serialize([
+    { field: 1, wire: 0, value: 2 },
+    { field: 2, wire: 2, bytes: Buffer.alloc(0) },
+    { field: 3, wire: 2, bytes: Buffer.from(String(code || '').trim(), 'latin1') },
+    { field: 4, wire: 2, bytes: Buffer.alloc(0) },
+    { field: 6, wire: 2, bytes: Buffer.from(templateClientVersion(template), 'latin1') },
+  ]);
+  return proto.buildWithBody(proto.withMethod(template, 'CSGetAccount.req'), body);
+}
+
+/** CSGetAccount.res → { retCode, hashKey, openId, token } */
+function parseGetAccountRes(buf) {
+  const head = parsePkgHead(buf);
+  const out = { retCode: head.retCode, hashKey: '', openId: '', token: '' };
+  let fields;
+  try {
+    fields = proto.parseFrame(buf);
+  } catch {
+    return out;
+  }
+  for (const f of fields) {
+    if (f.wire === 0 && f.field === 1) out.hashKey = f.text || String(f.value || '');
+    if (f.wire !== 2) continue;
+    const text = f.bytes.toString('latin1');
+    if (f.field === 2 && /^[0-9A-Fa-f]{32}$/.test(text)) out.openId = text.toUpperCase();
+    if (f.field === 3 && text) out.token = text;
+  }
   return out;
 }
 
 /**
- * 用账号自己的 account_value / token 重建登录帧。
- * code 模式（小程序 qq.login 的一次性 code）下 openId 为空、token 就是 code。
+ * 用账号自己的 account_value / token(sessionKey) 重建 CSLogin.req 帧。
  */
 function buildLoginFrame(template, accountValue, token) {
   const headLen = template.readUInt32LE(0);
   const header = Buffer.from(template.subarray(0, 12 + headLen));
   const body = proto.parse(template.subarray(12 + headLen));
 
-  const isCode = !String(accountValue || '').trim();
+  const openIdText = String(accountValue || '').trim().toUpperCase();
   const tokenText = String(token || '');
 
   for (const field of body) {
     if (field.wire !== 2) continue;
-    const text = field.bytes.toString('latin1');
-    if (field.field === 2 && /^[0-9A-Fa-f]{32}$/.test(text)) {
-      // code 模式下 openId 留空：字段直接删掉，让网关按 code 自行解析
-      if (isCode) field.bytes = Buffer.alloc(0);
-      else field.bytes = Buffer.from(String(accountValue).toUpperCase(), 'latin1');
+    if (field.field === 2) {
+      field.bytes = openIdText ? Buffer.from(openIdText, 'latin1') : Buffer.alloc(0);
     }
-    if (field.field === 4 && text.startsWith('qq1.')) {
+    if (field.field === 4) {
       field.bytes = Buffer.from(tokenText, 'latin1');
     }
   }
@@ -99,11 +163,11 @@ function buildLoginFrame(template, accountValue, token) {
 }
 
 /**
- * CSLogin.res → { hashKey, openId, token }
- * code 模式下靠它自举出 accountValue / hash_key / 长期令牌，落库后即可走续连。
+ * CSLogin.res → { retCode, hashKey, openId, token, gamedataToken }
  */
 function parseLoginRes(buf) {
-  const out = { hashKey: '', openId: '', token: '', gamedataToken: '' };
+  const head = parsePkgHead(buf);
+  const out = { retCode: head.retCode, hashKey: '', openId: '', token: '', gamedataToken: '' };
   let fields;
   try {
     fields = proto.parseFrame(buf);
@@ -111,7 +175,7 @@ function parseLoginRes(buf) {
     return out;
   }
   for (const f of fields) {
-    if (f.wire === 0 && f.field === 2) out.hashKey = String(f.value);
+    if (f.wire === 0 && f.field === 2) out.hashKey = f.text || String(f.value || '');
     if (f.wire !== 2) continue;
     const text = f.bytes.toString('latin1');
     if (f.field === 3 && /^[0-9A-Fa-f]{32}$/.test(text)) out.openId = text.toUpperCase();
@@ -125,8 +189,60 @@ function buildUrl({ accountValue, wsToken, hashKey, code }) {
   const base = `https://release.moe.qq.com:18815/?account_type=4099&appid=${APPID}`;
   // code 与握手令牌同形态：account_value 留空，凭证放 token=
   const bearer = code || wsToken;
-  if (bearer) return `${base}&account_value=&token=${bearer}`;
+  if (bearer) return `${base}&account_value=&token=${encodeURIComponent(bearer)}`;
   return `${base}&account_value=${accountValue}&token=&hash_key=${hashKey}`;
+}
+
+/** 等待网关下发 {"tws_notify_type":"pass"}；若网关直接拒绝则立即抛错 */
+function waitGatewayPass(ws, timeoutMs = 3000) {
+  const checkNotify = (data) => {
+    const text = data.toString('utf8').trim();
+    if (!text.startsWith('{') || !text.includes('tws_notify_type')) return null;
+    try {
+      return JSON.parse(text);
+    } catch {
+      return null;
+    }
+  };
+  for (const existing of ws.messages || []) {
+    const notify = checkNotify(existing);
+    if (!notify) continue;
+    if (notify.tws_notify_type === 'pass') return Promise.resolve(notify);
+    if (notify.tws_notify_type === 'close') {
+      return Promise.reject(new Error(notify.detail || '网关拒绝连接'));
+    }
+  }
+  if (ws.closed) return Promise.reject(new Error('连接在网关认证前已断开'));
+
+  return new Promise((resolve, reject) => {
+    const onMessage = (msg) => {
+      if (msg.type !== 'binary') return;
+      const notify = checkNotify(msg.data);
+      if (!notify) return;
+      if (notify.tws_notify_type === 'pass') {
+        cleanup();
+        resolve(notify);
+      } else if (notify.tws_notify_type === 'close') {
+        cleanup();
+        reject(new Error(notify.detail || '网关拒绝连接'));
+      }
+    };
+    const onClose = () => {
+      cleanup();
+      reject(new Error('连接在网关认证前已断开'));
+    };
+    const timer = setTimeout(() => {
+      cleanup();
+      resolve(null);
+    }, timeoutMs);
+    const cleanup = () => {
+      clearTimeout(timer);
+      ws.listeners = ws.listeners.filter((cb) => cb !== onMessage);
+      ws.closeListeners = ws.closeListeners.filter((cb) => cb !== onClose);
+    };
+    ws.listeners.push(onMessage);
+    ws.closeListeners.push(onClose);
+  });
 }
 
 /** 从任意下行帧里捞资源键值对（field 9 = {1:类型,1:值}） */
@@ -459,7 +575,38 @@ function parseOperateRes(buf) {
 }
 
 /**
- * 宠物状态（STPetState）：1 petId / 2 foodEndMs / 3 foodRemainMs / 6 guardRate / 7 colorGrade
+ * CSRestOperate.res 里的出餐台状态（抓包实证，field 11 下）：
+ *   菜单槽 f4[]   {1: slotId, 2: dishId, 3: 库存份数}
+ *   在售队列 f19[] {1: 实例 id, 2: dishId, 3: 可结算时间 ms}
+ * 实例 id 复用自出餐位池（本次抓包 1396~1422 共 27 个），结算后该位空出可再上菜。
+ */
+function parseRestOperateState(buf) {
+  let fields;
+  try { fields = proto.parseFrame(buf); } catch { return null; }
+  let slots = null;
+  let menu = null;
+  const walk = (arr) => {
+    for (const f of arr) {
+      if (f.field === 11 && f.children) {
+        const read19 = f.children.filter((c) => c.field === 19 && c.children).map((c) => {
+          const n = (k) => Number((c.children.find((x) => x.field === k && x.wire === 0) || {}).text ?? 0) || 0;
+          return { id: n(1), dishId: n(2), readyAt: n(3) };
+        }).filter((s) => s.id > 0);
+        const read4 = f.children.filter((c) => c.field === 4 && c.children).map((c) => {
+          const n = (k) => Number((c.children.find((x) => x.field === k && x.wire === 0) || {}).text ?? 0) || 0;
+          return { slotId: n(1), dishId: n(2), count: n(3) };
+        }).filter((s) => s.dishId > 0);
+        if (read19.length) slots = read19;
+        if (read4.length) menu = read4;
+      }
+      if (f.children) walk(f.children);
+    }
+  };
+  walk(fields);
+  return slots || menu ? { slots, menu } : null;
+}
+
+/** 宠物状态（STPetState）：1 petId / 2 foodEndMs / 3 foodRemainMs / 6 guardRate / 7 colorGrade
  * 回包可能带 ClientDelta 包装，字段位置不固定，这里按"含毫秒级时间戳"特征扫描。
  */
 function parsePetState(buf) {
@@ -657,7 +804,17 @@ function gourmetFromItems(items) {
   return { total, byType };
 }
 
-/** CSShopDef.res → 商品定义列表 */
+/** 货币枚举（与客户端 CurrencyType 及 dex.js 一致：1=金币 2=钻石 3=点券） */
+const CURRENCY_NAME = { 1: '金币', 2: '钻石', 3: '点券' };
+
+/** ShopBuyReject 枚举（客户端协议） */
+const SHOP_BUY_REJECT = {
+  0: '', 1: '商品不存在', 2: '商品已下架', 3: '商品暂不出售', 4: '已达限购',
+  5: '余额不足', 6: '资产校验未通过', 7: '平台拒绝', 8: '订单处理中',
+  9: '商品已锁定', 10: '购买数量不合法',
+};
+
+/** CSShopDef.res → 商品定义列表（STShopDef：1 id / 2 name / 3 shelf / 4 currency / 5 price / 7 limitNum / 8 payload） */
 function parseShopDefs(buf) {
   const fields = proto.parseFrame(buf);
   const list = [];
@@ -667,6 +824,7 @@ function parseShopDefs(buf) {
     const id = get(1);
     const nameField = get(2);
     const priceField = get(5);
+    const currencyField = get(4);
     const pack = get(8);
     if (!id) continue;
 
@@ -679,6 +837,7 @@ function parseShopDefs(buf) {
       if (pcount) itemCount = pcount.value;
     }
     const price = priceField && priceField.wire === 0 ? priceField.value : 0;
+    const currency = currencyField && currencyField.wire === 0 ? currencyField.value : 3;
     const limitField = get(7);
     const periodField = get(6);
     const originalField = get(11);
@@ -686,11 +845,12 @@ function parseShopDefs(buf) {
       shopId: id.value,
       name: nameField && nameField.bytes ? nameField.bytes.toString('utf8') : `商品 ${id.value}`,
       price,
-      currency: 3, // 3 = 点券
+      currency,
+      currencyName: CURRENCY_NAME[currency] || `货币${currency}`,
       itemId,
       itemCount,
       gourmetName: itemId ? gourmetName(itemId, '') : '',
-      // 免费档就是 0 点券的那档（每日福利），与「是否限购」无关
+      // 免费档就是 0 价的那档（每日福利），与「是否限购」无关
       free: price === 0,
       limitNum: limitField && limitField.wire === 0 ? limitField.value : 0,
       limitPeriod: periodField && periodField.wire === 0 ? periodField.value : 0,
@@ -703,7 +863,7 @@ function parseShopDefs(buf) {
 
 /**
  * CSShopList.res → { shopId, bought, left }[]
- * 结构：1 items[] { 1 shopItemId, 2 bought, 3 left }，另有 2 diamond
+ * 结构：1 items[] { 1 shopItemId, 2 bought, 3 left }，顶层 2 = diamond（点券余额）
  */
 function parseShopStates(buf) {
   const fields = proto.parseFrame(buf);
@@ -726,37 +886,46 @@ function parseShopStates(buf) {
   return out;
 }
 
-/** CSShopBuy.res → { shopId, currency, balance, itemId, itemCount, gourmetTotal } */
+/**
+ * CSShopBuy.res → { reject, pending, shopId, bought, left, currency, balance }
+ * 客户端协议：1 reject(int32) / 2 state{1 shopItemId, 2 bought, 3 left} / 3 diamond(点券余额 uint64) / 4 pending
+ * 商城大胃王用 CURRENCY_VOUCHER(3)，游戏里展示为「点券」，余额就是顶层 field 3 的 diamond。
+ */
 function parseShopBuy(buf) {
   const fields = proto.parseFrame(buf);
-  const head = fields.find((f) => f.field === 2 && f.children);
-  const shopId = head && head.children.find((c) => c.field === 1 && c.wire === 0);
-  const result = { shopId: shopId ? shopId.value : null, currency: null, balance: null, itemId: null, itemCount: null, gourmetTotal: null };
+  const result = { reject: 0, pending: false, shopId: null, bought: null, left: null, currency: 3, balance: null };
 
-  const delta = fields.find((f) => f.field === 2 && f.children && f.children.some((c) => c.field === 7));
-  if (!delta) return result;
-  const player = delta.children.find((c) => c.field === 7 && c.children);
-  if (!player) return result;
+  const rejectField = fields.find((f) => f.field === 1 && f.wire === 0);
+  if (rejectField) result.reject = Number(rejectField.value ?? rejectField.text ?? 0);
 
-  for (const f of player.children) {
-    if (f.field === 9 && f.children) {
-      const type = f.children.find((c) => c.field === 1 && c.wire === 0);
-      const value = f.children.find((c) => c.field === 2 && c.wire === 0);
-      if (type) result.currency = type.value;
-      if (value) result.balance = value.value;
-    }
-    if (f.field === 10 && f.children) {
-      const id = f.children.find((c) => c.field === 1 && c.wire === 0);
-      const wrap = f.children.find((c) => c.field === 2 && c.children);
-      const count = wrap && wrap.children.find((c) => c.field === 1 && c.wire === 0);
-      if (id) result.itemId = id.value;
-      if (count) result.itemCount = count.value;
-    }
-    if (f.field === 19 && f.children) {
-      const five = f.children.find((c) => c.field === 5 && c.wire === 0);
-      if (five) result.gourmetTotal = five.value;
+  const state = fields.find((f) => f.field === 2 && f.children);
+  if (state) {
+    const num = (n) => {
+      const hit = state.children.find((c) => c.field === n && c.wire === 0);
+      if (!hit) return null;
+      if (hit.text != null && /^-?\d+$/.test(String(hit.text))) {
+        const big = BigInt(hit.text);
+        if (big >= 0n && big <= BigInt(Number.MAX_SAFE_INTEGER)) return Number(big);
+        return null;
+      }
+      return Number.isSafeInteger(hit.value) && hit.value >= 0 ? hit.value : null;
+    };
+    result.shopId = num(1);
+    result.bought = num(2);
+    result.left = num(3);
+  }
+
+  const diamondField = fields.find((f) => f.field === 3 && f.wire === 0);
+  if (diamondField) {
+    const text = diamondField.text != null ? String(diamondField.text) : String(diamondField.value ?? '');
+    if (/^\d+$/.test(text)) {
+      const big = BigInt(text);
+      if (big <= BigInt(Number.MAX_SAFE_INTEGER)) result.balance = Number(big);
     }
   }
+
+  const pendingField = fields.find((f) => f.field === 4 && f.wire === 0);
+  if (pendingField) result.pending = Boolean(pendingField.value);
   return result;
 }
 
@@ -971,7 +1140,7 @@ class GameAccountSession {
     if (!record) throw new Error('账号不存在');
     const cred = store.credentials(record);
     if (!cred.code && !cred.token) {
-      throw new Error('该账号没有登录凭证，请填入登录 Code 或导入抓包令牌');
+      throw new Error('该账号没有登录凭证，请填入 token / account_value / hash_key');
     }
 
     let templates;
@@ -987,21 +1156,73 @@ class GameAccountSession {
     try {
       await this.connectOnce(cred);
     } catch (err) {
+      this.clearTimers();
+      if (this.ws) {
+        try { this.ws.close(); } catch { /* ignore */ }
+        this.ws = null;
+      }
       store.patchRuntime(this.id, { status: 'error', lastError: err.message, running: false });
       throw err;
     }
     return this.snapshot();
   }
 
+  /**
+   * 第一段握手：用一次性登录 Code 连网关，发送 CSGetAccount.req 换出 openId / hashKey(uid) / qq1. 长期令牌。
+   * 换取完成后关闭临时连接，随后由第二段连接使用换出的凭证走 CSLogin.req。
+   */
+  async exchangeCode(code) {
+    const ws = new GameSocket(buildUrl({ code }));
+    await ws.connect();
+    try {
+      await waitGatewayPass(ws);
+      const wait = ws.waitFor('CSGetAccount.res', 12000);
+      ws.send(proto.patchReqId(buildGetAccountFrame(this.templates.login, code), this.nextId()));
+      const res = await wait;
+      const acc = parseGetAccountRes(res);
+      if (acc.retCode !== 0) {
+        store.update(this.id, { clearCode: true });
+        throw new Error(`token 无效或已过期（错误码 ${acc.retCode}），请重新抓取 token / account_value / hash_key`);
+      }
+      if (!acc.openId || !acc.token || !acc.hashKey) {
+        store.update(this.id, { clearCode: true });
+        throw new Error('token 校验失败：服务端未返回账号凭证，请重新抓取三值');
+      }
+      // 一次性 code 换出长期凭证后立刻落盘并清掉 code
+      store.update(this.id, {
+        accountValue: acc.openId,
+        hashKey: acc.hashKey,
+        token: acc.token,
+        clearCode: true,
+      });
+      this.emit('normal', '已用 token 换出长期凭证，后续重连不再需要 token');
+      return { accountValue: acc.openId, hashKey: acc.hashKey, token: acc.token, code: '' };
+    } finally {
+      ws.close();
+    }
+  }
+
   async connectOnce(cred) {
-    const url = buildUrl(cred);
+    // 每次连接/重连都按「设置」里的当前版本刷新模板，保存新版本后无需重启账号
+    this.templates = gameVersion.applyToTemplates(this.templates);
+    let activeCred = { ...cred };
+    if (activeCred.code) {
+      const bootstrapped = await this.exchangeCode(activeCred.code);
+      activeCred = { ...activeCred, ...bootstrapped };
+    }
+    if (!activeCred.token || !activeCred.accountValue) {
+      throw new Error('缺少游戏登录凭证，请重新填入 token / account_value / hash_key');
+    }
+
+    const url = buildUrl(activeCred);
     const ws = new GameSocket(url);
     await ws.connect();
     this.ws = ws;
 
+    let sessionActive = false;
     ws.onClose(() => {
       this.clearTimers();
-      if (this.stopped) return;
+      if (!sessionActive || this.stopped) return;
       store.patchRuntime(this.id, { status: 'offline', lastError: '连接已断开，正在重连' });
       this.emit('warn', '游戏连接已断开，正在自动重连');
       this.scheduleRetry();
@@ -1038,6 +1259,18 @@ class GameAccountSession {
       }
       if (text.includes('CSRestOperate.res')) {
         this.accumulateSales(msg.data);
+        const restState = parseRestOperateState(msg.data);
+        if (restState) {
+          const old = store.find(this.id) || {};
+          const patch = { restStateAt: new Date().toISOString() };
+          if (restState.slots) patch.restSlots = restState.slots;
+          if (restState.menu) patch.restMenu = restState.menu;
+          // 出餐位 id 池只增不减：池子本身随账号变化，只能从真实回包里学习
+          const pool = new Set((old.restSlotPool || []).map((x) => Number(x) || 0).filter(Boolean));
+          for (const s of (restState.slots || [])) if (s.id) pool.add(Number(s.id));
+          if (pool.size) patch.restSlotPool = [...pool].sort((a, b) => a - b);
+          store.patchRuntime(this.id, patch);
+        }
       }
 
       // 好友名单：服务端在进游戏后单独推送，员工名/等级/星级都靠它
@@ -1092,34 +1325,36 @@ class GameAccountSession {
       }
     });
 
+    await waitGatewayPass(ws);
     const loginWait = ws.waitFor('CSLogin.res', 12000);
-    // code 模式：openId 留空、token 就是一次性 code；令牌模式：openId + qq1 令牌
-    const loginToken = cred.code || cred.token;
-    ws.send(proto.patchReqId(buildLoginFrame(this.templates.login, cred.accountValue, loginToken), this.nextId()));
+    ws.send(proto.patchReqId(buildLoginFrame(this.templates.login, activeCred.accountValue, activeCred.token), this.nextId()));
     const loginRes = await loginWait;
-    this.emit('normal', cred.code ? '登录 Code 校验通过' : '登录令牌校验通过');
-
-    // 从 CSLogin.res 自举长期凭证：code 用完即弃，之后走令牌续连
     const bootstrapped = parseLoginRes(loginRes);
+    if (bootstrapped.retCode !== 0) {
+      throw new Error(`游戏登录失败（错误码 ${bootstrapped.retCode}），凭证可能已失效，请重新抓取三值`);
+    }
+    this.emit('normal', '登录令牌校验通过');
+
     const patch = {};
-    if (bootstrapped.openId && bootstrapped.openId !== cred.accountValue) patch.accountValue = bootstrapped.openId;
-    if (bootstrapped.hashKey && bootstrapped.hashKey !== cred.hashKey) patch.hashKey = bootstrapped.hashKey;
-    if (bootstrapped.token && bootstrapped.token !== cred.token) patch.token = bootstrapped.token;
-    if (cred.code) {
-      // 一次性 code：无论成败都不再复用
-      store.update(this.id, { ...patch, clearCode: true });
-      this.emit('normal', '已用 Code 换出长期凭证，后续重连不再需要 Code');
-    } else if (Object.keys(patch).length) {
+    if (bootstrapped.openId && bootstrapped.openId !== activeCred.accountValue) patch.accountValue = bootstrapped.openId;
+    if (bootstrapped.hashKey && bootstrapped.hashKey !== activeCred.hashKey) patch.hashKey = bootstrapped.hashKey;
+    if (bootstrapped.token && bootstrapped.token !== activeCred.token) patch.token = bootstrapped.token;
+    if (Object.keys(patch).length) {
       store.update(this.id, patch);
     }
 
     const enterWait = ws.waitFor('CSEnterGame.res', 15000);
     ws.send(proto.patchReqId(this.templates.enter, this.nextId()));
     const enterRes = await enterWait;
+    const enterHead = parsePkgHead(enterRes);
+    if (enterHead.retCode !== 0) {
+      throw new Error(`进入餐厅失败（错误码 ${enterHead.retCode}），请重新抓取三值后重试`);
+    }
     const player = parsePlayer(enterRes);
     if (!player) {
-      throw new Error('登录成功但没有返回玩家数据：凭证可能已过期，请重新填入 Code 或导入抓包');
+      throw new Error('登录成功但没有返回玩家数据：凭证可能已过期，请重新填入 token / account_value / hash_key');
     }
+    sessionActive = true;
     store.patchRuntime(this.id, {
       playerName: player.name,
       level: player.level,
@@ -1197,7 +1432,14 @@ class GameAccountSession {
         left: limit > 0 ? Math.max(0, limit - st.bought) : null,
       };
     });
-    store.patchRuntime(this.id, { shop });
+    const patch = { shop };
+    // 顶层 field 2 = diamond，即当前点券余额
+    const diamondField = proto.parseFrame(res).find((f) => f.field === 2 && f.wire === 0);
+    if (diamondField) {
+      const balance = Number(diamondField.text != null ? diamondField.text : diamondField.value);
+      if (Number.isFinite(balance) && balance >= 0) patch.coupon = balance;
+    }
+    store.patchRuntime(this.id, patch);
     return true;
   }
 
@@ -1215,45 +1457,57 @@ class GameAccountSession {
     this.ws.send(proto.patchReqId(frame, this.nextId()));
     const res = await wait;
     const result = parseShopBuy(res);
-    const success = result.itemId != null;
+    const success = result.reject === 0 && !result.pending;
+
+    const record = store.find(this.id) || {};
+    const shop = record.shop || [];
+    const goods = shop.find((g) => Number(g.shopId) === Number(shopId));
+    const itemName = (goods && goods.gourmetName)
+      || (() => {
+        const list = require('./data/ResItem.json');
+        const hit = list.find((x) => Number(x.item_id) === Number(goods && goods.itemId));
+        return hit ? hit.name : `物品 ${goods && goods.itemId}`;
+      })();
+    const unit = Number(goods && goods.price) || 0;
+    const currency = Number((goods && goods.currency) || result.currency || 3);
+    const currencyName = (goods && goods.currencyName) || CURRENCY_NAME[currency] || '点券';
 
     if (success) {
-      const record = store.find(this.id) || {};
       const items = { ...(record.items || {}) };
-      if (result.itemId) items[result.itemId] = result.itemCount;
+      // 购买回包只带余额与限购状态，道具到账按商品定义累加（重进游戏后以服务端背包为准）
+      if (goods && goods.itemId) {
+        items[goods.itemId] = (Number(items[goods.itemId]) || 0) + (Number(goods.itemCount) || 1) * n;
+      }
       const patch = { items, gourmet: gourmetFromItems(items) };
-      if (result.currency === 3 && result.balance != null) patch.coupon = result.balance;
-      if (result.currency === 1 && result.balance != null) patch.gold = result.balance;
+      if (result.balance != null) {
+        if (currency === 3) patch.coupon = result.balance;
+        else if (currency === 1) patch.gold = result.balance;
+      }
       // 同步该档的限购状态，避免免费档领完后还显示「领取」
-      const shop = (record.shop || []).map((g) => {
-        if (g.shopId !== Number(shopId)) return g;
+      patch.shop = shop.map((g) => {
+        if (Number(g.shopId) !== Number(shopId)) return g;
         const next = { ...g };
-        if (result.left != null) next.left = result.left;
         if (result.bought != null) next.bought = result.bought;
+        const limit = Number(g.limitNum) || 0;
+        if (result.left != null) next.left = result.left;
+        else if (limit > 0 && result.bought != null) next.left = Math.max(0, limit - result.bought);
         return next;
       });
-      patch.shop = shop;
 
       store.patchRuntime(this.id, patch);
 
       // 领完/买满后立刻同步一次限购状态（失败不影响成交）
       this.syncShopStates().catch(() => {});
 
-      const goods = shop.find((g) => g.shopId === Number(shopId));
-      const itemName = (goods && goods.name)
-        || (() => {
-          const list = require('./data/ResItem.json');
-          const hit = list.find((x) => Number(x.item_id) === Number(result.itemId));
-          return hit ? hit.name : `物品 ${result.itemId}`;
-        })();
-      const unit = Number(goods && goods.price) || 0;
       if (goods && goods.free) {
         this.emit('normal', `[商城领取]成功领取了${n}个${itemName}。`);
       } else {
-        this.emit('normal', `[商城购买]购买了${n}个${itemName}，单个${unit}金币，合计${unit * n}金币`);
+        const tail = result.balance != null ? `，余额${result.balance}${currencyName}` : '';
+        this.emit('normal', `[商城购买]购买了${n}个${itemName}，单个${unit}${currencyName}，合计${unit * n}${currencyName}${tail}`);
       }
     } else {
-      this.emit('warn', `购买商品 ${shopId} 失败：服务端未返回物品变更（可能点券不足或已达限购）`);
+      const rejectText = SHOP_BUY_REJECT[result.reject] || `错误码${result.reject}`;
+      this.emit('warn', `购买商品 ${shopId} 失败：${rejectText}${result.pending ? '（处理中）' : ''}`);
     }
 
     return { ok: success, shopId: Number(shopId), count: n, ...result };
@@ -1990,6 +2244,73 @@ class GameAccountSession {
     } catch { return false; }
   }
 
+  /**
+   * 纯拜访：进场景 → 埋点 → 离场。
+   * 只走客户端进好友餐厅的固定序列，不发任何偷师/揭发/蹭饭帧。
+   * D 组抓包确认：拍一拍是独立协议 CSRestPat（CSRestPatView 只是参观视图），
+   * 在好友场景内发送。opts.pat === false 时不拍（策略开关关闭）。
+   */
+  async visitFriend(uid, opts = {}) {
+    return this.withSceneLock(`visit:${uid}`, async () => {
+      const scene = await this.enterFriendScene(uid);
+      await this.reportClick(uid);
+      let pat = null;
+      if (opts.pat !== false) {
+        try { pat = await this.patFriend(uid); } catch (err) { pat = { ok: false, error: err.message }; }
+      }
+      return { ok: true, uid: String(uid), scene, pat };
+    }, () => this.leaveFriendScene());
+  }
+
+  /** 拍一拍：CSRestPat.req {1: uid, 2: 1} → res {1: 1, 2: 1}（须在好友场景内） */
+  async patFriend(uid) {
+    const body = proto.serialize([
+      { field: 1, wire: 0, value: String(uid) },
+      { field: 2, wire: 0, value: 1 },
+    ]);
+    const res = await this.restCall('CSRestPat.req', body, 'CSRestPat.res', 8000);
+    const fields = proto.parseFrame(res);
+    const f1 = fields.find((x) => x.field === 1 && x.wire === 0);
+    const f2 = fields.find((x) => x.field === 2 && x.wire === 0);
+    return { ok: Number(f1 && f1.value) === 1, type: Number(f2 && f2.value) || 0 };
+  }
+
+  /**
+   * 经营结算：CSRestOperate.req {3: 实例 id(varint bytes), 5: 秒级时间戳}
+   * 回包带 gainedCoin / gainedExp（f4 / f3），同时刷新出餐台状态
+   */
+  async restCollect(instanceId) {
+    const body = proto.serialize([
+      { field: 3, wire: 2, bytes: proto.writeVarint(Number(instanceId)) },
+      { field: 5, wire: 0, value: Math.floor(Date.now() / 1000) },
+    ]);
+    const res = await this.restCall('CSRestOperate.req', body, 'CSRestOperate.res', 12000);
+    let parsed = null;
+    try { parsed = parseOperateRes(res); } catch { /* 收益字段缺失不阻断 */ }
+    return {
+      ok: true,
+      id: Number(instanceId),
+      gainedCoin: parsed ? parsed.gainedCoin : null,
+      gainedExp: parsed ? parsed.gainedExp : null,
+    };
+  }
+
+  /**
+   * 上菜：CSRestOperate.req {2: {1: 出餐位 id, 2: dishId}, 5: 秒级时间戳}
+   * 出餐位 id 只能从回包 f19 学到的池子里取（见 parseRestOperateState）
+   */
+  async restServe(slotId, dishId) {
+    const body = proto.serialize([
+      { field: 2, wire: 2, bytes: proto.serialize([
+        { field: 1, wire: 0, value: Number(slotId) },
+        { field: 2, wire: 0, value: Number(dishId) },
+      ]) },
+      { field: 5, wire: 0, value: Math.floor(Date.now() / 1000) },
+    ]);
+    await this.restCall('CSRestOperate.req', body, 'CSRestOperate.res', 12000);
+    return { ok: true, slotId: Number(slotId), dishId: Number(dishId) };
+  }
+
   /** 离开好友场景：抓包实证 CSRestOfflineSceneLeave.req 空体，随后回到自己餐厅 */
   async leaveFriendScene() {
     try {
@@ -2262,8 +2583,8 @@ class GameAccountSession {
   }
 }
 
-module.exports = { GameAccountSession, loadTemplates, buildLoginFrame, buildUrl, parsePlayer, parseItemUse, summarizeItemUse, formatUseLog, parseShopDefs, parseShopStates, parseShopBuy,
-  packedVarints, parseOperateRes, parseMenuReply, parseStaffList, parseStaffDelta, parseFriendBatch,
+module.exports = { GameAccountSession, loadTemplates, buildGetAccountFrame, parseGetAccountRes, parsePkgHead, buildLoginFrame, parseLoginRes, buildUrl, waitGatewayPass, parsePlayer, parseItemUse, summarizeItemUse, formatUseLog, parseShopDefs, parseShopStates, parseShopBuy,
+  packedVarints, parseOperateRes, parseRestOperateState, parseMenuReply, parseStaffList, parseStaffDelta, parseFriendBatch,
   parsePetState, parsePetRecords, parseSocialRecords, parseStealDesk,
   menuFillLog, fmtDateTime, fmtRemain,
   parseDexChanged, dexStageClaimed, dexMarkClaimed, mergeDexFamilies,

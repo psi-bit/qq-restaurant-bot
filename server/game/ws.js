@@ -212,9 +212,13 @@ class GameSocket {
     this.closed = true;
   }
 
-  /** 等一条内容里包含 needle 的帧（按 latin1 匹配，够用） */
+  /** 等一条内容里包含 needle 的帧（按 latin1 匹配，够用）；连接关闭时立即失败 */
   waitFor(needle, timeoutMs = 8000) {
     return new Promise((resolve, reject) => {
+      if (this.closed) {
+        reject(new Error(`连接已关闭（等待 ${needle}）`));
+        return;
+      }
       const check = (data) => {
         if (data.toString('latin1').includes(needle)) {
           cleanup();
@@ -226,6 +230,10 @@ class GameSocket {
       const onMessage = (msg) => {
         if (msg.type === 'binary') check(msg.data);
       };
+      const onClose = () => {
+        cleanup();
+        reject(new Error(`连接已关闭（等待 ${needle}）`));
+      };
       const timer = setTimeout(() => {
         cleanup();
         reject(new Error(`等待 ${needle} 超时`));
@@ -233,8 +241,10 @@ class GameSocket {
       const cleanup = () => {
         clearTimeout(timer);
         this.listeners = this.listeners.filter((cb) => cb !== onMessage);
+        this.closeListeners = this.closeListeners.filter((cb) => cb !== onClose);
       };
       this.listeners.push(onMessage);
+      this.closeListeners.push(onClose);
     });
   }
 }

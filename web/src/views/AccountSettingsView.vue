@@ -180,8 +180,8 @@ onUnmounted(() => { clearInterval(confirmTimer); confirmTimer = null; });
 <template>
   <div class="flex min-w-0 flex-col gap-3">
     <!-- 上方卡片：密码与免验证登录 -->
-    <section class="border border-border bg-card">
-      <header class="flex items-center justify-between border-b border-border bg-muted/40 px-4 py-2.5">
+    <section class="surface overflow-hidden">
+      <header class="flex items-center justify-between border-b border-border bg-muted/40 px-4 py-3">
         <span class="flex items-center gap-1.5 text-xs font-semibold">
           <KeyRound class="h-3.5 w-3.5" :stroke-width="1.8" /> 登录安全
         </span>
@@ -264,8 +264,8 @@ onUnmounted(() => { clearInterval(confirmTimer); confirmTimer = null; });
     </section>
 
     <!-- 下方卡片：卡密续费 -->
-    <section class="border border-border bg-card">
-      <header class="flex items-center justify-between border-b border-border bg-muted/40 px-4 py-2.5">
+    <section class="surface overflow-hidden">
+      <header class="flex items-center justify-between border-b border-border bg-muted/40 px-4 py-3">
         <span class="flex items-center gap-1.5 text-xs font-semibold">
           <Ticket class="h-3.5 w-3.5" :stroke-width="1.8" /> 续费与额度
         </span>

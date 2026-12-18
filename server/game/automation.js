@@ -7,6 +7,7 @@ const path = require('node:path');
 const store = require('./store');
 const manager = require('./manager');
 const dishLib = require('./dish');
+const { gourmetName } = require('./gourmet');
 
 const { dataDir } = require('../paths');
 const DATA_DIR = dataDir();
@@ -45,8 +46,109 @@ const TASKS = [
     desc: '对当前可蹭饭的好友中等级最高的一位使用蹭饭' },
   { key: 'autoClaimDex', label: '自动领取图鉴', group: 'social', defaultMinutes: 30, minMinutes: 1, maxMinutes: DAY,
     desc: '把每个菜系里可领取档位的奖励都领一遍' },
+  { key: 'autoVisitFriends', label: '自动好友拜访', group: 'social', defaultMinutes: 60, minMinutes: 5, maxMinutes: DAY,
+    desc: '每轮限额串行拜访好友，可选拜访后点赞' },
+  { key: 'autoBigEater', label: '自动大胃王', group: 'business', defaultMinutes: 30, minMinutes: 5, maxMinutes: DAY,
+    desc: '备菜充足时按最低档每次自动使用 1 个' },
+  { key: 'autoRestOperate', label: '自动经营结算', group: 'business', defaultMinutes: 2, minMinutes: 1, maxMinutes: 20,
+    desc: '结算出餐台上已成熟的菜品收益，并用空闲出餐位补菜' },
+
+  { key: 'autoHireStaff', label: '自动雇佣员工', group: 'business', defaultMinutes: 60, minMinutes: 5, maxMinutes: DAY,
+    desc: '岗位不足时从人才市场雇佣，仍受最低金币约束' },
+  { key: 'autoBalanceJob', label: '自动平衡岗位', group: 'business', defaultMinutes: 60, minMinutes: 5, maxMinutes: DAY,
+    desc: '按厨师/服务员目标自动调岗' },
+  { key: 'autoPetDeploy', label: '宠物部署与召回', group: 'business', defaultMinutes: 30, minMinutes: 5, maxMinutes: DAY,
+    desc: '未启用时部署宠物；可选空粮召回' },
+  { key: 'autoShopRead', label: '商城目录只读', group: 'system', defaultMinutes: 60, minMinutes: 5, maxMinutes: DAY,
+    desc: '读取商品、价格、货币与剩余限购，不产生购买' },
+  { key: 'autoShopBuy', label: '商城回执购买', group: 'system', defaultMinutes: 60, minMinutes: 5, maxMinutes: DAY,
+    desc: '只购买明确配置的商品并校验限购进度' },
+  { key: 'autoUseItem', label: '通用道具使用', group: 'system', defaultMinutes: 60, minMinutes: 5, maxMinutes: DAY,
+    desc: '只使用明确配置且已支持的道具，每次 1 个' },
 ];
 const TASK_MAP = new Map(TASKS.map((t) => [t.key, t]));
+
+/**
+ * 消费与频率策略：与模块开关分离的一组约束。
+ * type: int 整数 / bool 开关 / ids 逗号分隔的 ID 列表
+ *
+ * 只收录第 1 期模块真正会读到的项。宁可少收，也不存用不上的死配置：
+ * 换菜库存上限、空槽自动上架、低库存安全换菜要等菜单槽位逻辑补齐；
+ * 商城自动购买 / 自动使用道具这两个开关与对应模块开关重复，合并成单一开关。
+ */
+const STRATEGY_FIELDS = [
+  { key: 'minGold', label: '最低金币', desc: '消费后不得低于', type: 'int', def: 0, min: 0, max: 9999999999 },
+  { key: 'minStaff', label: '最低员工数', desc: '低于该人数时触发自动雇佣，仍受雇佣上限约束', type: 'int', def: 3, min: 0, max: 30 },
+  { key: 'minChef', label: '最低厨师', desc: '自动按实际灶台数配岗', type: 'int', def: 2, min: 0, max: 30 },
+  { key: 'minWaiter', label: '最低服务员', desc: '忙餐厅至少保留 2 名', type: 'int', def: 2, min: 0, max: 30 },
+  { key: 'renewAheadHours', label: '提前续约', desc: '合同到期前小时数', type: 'int', def: 6, min: 0, max: 720 },
+  { key: 'friendsPerRound', label: '好友每轮', desc: '每轮最多拜访人数', type: 'int', def: 3, min: 1, max: 50 },
+  { key: 'skipAbnormalFriend', label: '跳过异常好友', desc: '单个好友失败时继续下一位，不中断整轮', type: 'bool', def: true },
+  { key: 'likeAfterVisit', label: '拜访后拍一拍', desc: '拜访完成后在好友餐厅内发一次拍一拍（CSRestPat）', type: 'bool', def: true },
+  { key: 'moochPerRound', label: '蹭饭每轮', desc: '每轮最多选择开放餐厅数', type: 'int', def: 1, min: 1, max: 50 },
+  { key: 'petFeedThresholdMs', label: '宠物喂食阈值', desc: '剩余食物低于该时长才补充（毫秒）', type: 'int', def: 3600000, min: 0, max: 86400000 },
+  { key: 'deployPetId', label: '指定部署宠物 ID', desc: '0 表示自动选择编号最高的可用宠物', type: 'int', def: 0, min: 0, max: 9999999 },
+  { key: 'petRecallOnEmpty', label: '空粮自动召回', desc: '宠物食物吃空时先召回再重新部署', type: 'bool', def: false },
+  { key: 'shopBuyIds', label: '自动购买商品 ID', desc: '多个 ID 用逗号分隔；默认留空不购买', type: 'ids', def: '' },
+  { key: 'useItemIds', label: '自动使用道具 ID', desc: '多个 ID 用逗号分隔；留空不使用任何道具', type: 'ids', def: '' },
+];
+const STRATEGY_MAP = new Map(STRATEGY_FIELDS.map((f) => [f.key, f]));
+const STRATEGY_KEY = '__strategy';
+
+/** 逗号分隔的 ID 列表 → 去重后的正整数数组 */
+function parseIdList(raw) {
+  if (Array.isArray(raw)) return [...new Set(raw.map(Number).filter((n) => Number.isInteger(n) && n > 0))];
+  return [...new Set(String(raw || '')
+    .split(/[,，\s]+/)
+    .map((s) => s.trim())
+    .filter(Boolean)
+    .map(Number)
+    .filter((n) => Number.isInteger(n) && n > 0))];
+}
+
+/** 按字段类型把任意输入规范化成合法值；非法返回 null */
+function normalizeStrategyValue(field, raw) {
+  if (field.type === 'bool') return Boolean(raw);
+  if (field.type === 'ids') return parseIdList(raw);
+  const n = Math.floor(Number(raw));
+  if (!Number.isFinite(n)) return null;
+  if (n < field.min || n > field.max) return null;
+  return n;
+}
+
+/** 某个游戏账号的策略（含默认值；老数据没有这一段时自动补齐） */
+function strategyOf(accountId) {
+  const saved = (state[accountId] && state[accountId][STRATEGY_KEY]) || {};
+  const out = {};
+  for (const field of STRATEGY_FIELDS) {
+    const hit = Object.prototype.hasOwnProperty.call(saved, field.key) ? saved[field.key] : undefined;
+    const norm = hit === undefined ? null : normalizeStrategyValue(field, hit);
+    out[field.key] = norm == null
+      ? (field.type === 'ids' ? parseIdList(field.def) : field.def)
+      : norm;
+  }
+  return out;
+}
+
+/** 批量更新策略：只接受已定义字段，逐项校验范围 */
+function updateStrategy(accountId, patch = {}) {
+  if (!patch || typeof patch !== 'object') throw new Error('策略参数格式错误');
+  const next = strategyOf(accountId);
+  for (const [key, raw] of Object.entries(patch)) {
+    const field = STRATEGY_MAP.get(key);
+    if (!field) continue; // 未知字段直接忽略，避免前端传错键就把配置写坏
+    const norm = normalizeStrategyValue(field, raw);
+    if (norm == null) {
+      throw new Error(`${field.label}需在 ${field.min} ~ ${field.max} 之间`);
+    }
+    next[key] = norm;
+  }
+  if (!stateLoaded) throw new Error('自动化配置尚未加载，无法保存');
+  if (!state[accountId]) state[accountId] = {};
+  state[accountId][STRATEGY_KEY] = next;
+  saveState();
+  return strategyOf(accountId);
+}
 
 /** 把分钟数说成人话：30分钟 / 1小时 / 12小时 / 24小时 */
 function fmtMinutes(min) {
@@ -57,6 +159,7 @@ function fmtMinutes(min) {
 }
 
 let state = {};
+let stateLoaded = false;
 let timer = null;
 const inFlight = new Set();
 
@@ -67,14 +170,26 @@ function loadState() {
   } catch {
     state = {};
   }
+  stateLoaded = true;
 }
 
+/**
+ * 没 loadState() 过就写盘 = 用空对象整份覆盖真实配置。
+ * 这个模块会被 server/index.js 的 start() 加载，也会被脚本单独 require，
+ * 所以这里硬性要求先读再写，宁可不落盘也不能吃掉用户配置。
+ */
 function saveState() {
+  if (!stateLoaded) {
+    console.error('[automation] 尚未读取配置，拒绝写入以免覆盖现有数据');
+    return false;
+  }
   try {
     fs.mkdirSync(DATA_DIR, { recursive: true });
     fs.writeFileSync(FILE, `${JSON.stringify(state, null, 2)}\n`, 'utf8');
+    return true;
   } catch (err) {
     console.error('[automation] 设置写入失败：', err.message);
+    return false;
   }
 }
 
@@ -124,6 +239,7 @@ function updateSetting(accountId, key, patch = {}) {
     cur.intervalMinutes = n;
   }
   if (opening) { cur.lastRunAt = null; cur.lastResult = ''; }
+  if (!stateLoaded) throw new Error('自动化配置尚未加载，无法保存');
   if (!state[accountId]) state[accountId] = {};
   state[accountId][key] = cur;
   saveState();
@@ -181,6 +297,7 @@ function freeLeft(goods) {
 }
 
 async function runTask(key, accountId) {
+  const strategy = strategyOf(accountId);
   switch (key) {
     case 'autoUpgradeLevel': {
       const view = manager.profileView(accountId);
@@ -215,12 +332,19 @@ async function runTask(key, accountId) {
       return upgradeDishes(accountId);
     case 'autoRenewStaff': {
       const view = manager.staffView(accountId);
-      const ids = ((view && view.room) || []).map((s) => String(s.id)).filter(Boolean);
-      if (!ids.length) return '雇员室没有员工';
-      await manager.renewStaff(ids, accountId);
-      return `已一键续约${ids.length}名员工`;
+      const room = ((view && view.room) || []);
+      // 只续约合同即将到期的，避免每次检测都把全部员工续一遍
+      const windowMs = Math.max(0, Number(strategy.renewAheadHours) || 0) * 3600000;
+      const due = room.filter((s) => s.id && (Number(s.remainMs) || 0) <= windowMs);
+      if (!due.length) return `没有 ${strategy.renewAheadHours} 小时内到期的合同`;
+      await manager.renewStaff(due.map((s) => String(s.id)), accountId);
+      return `已续约 ${due.length} 名临期员工`;
     }
     case 'autoFeedPet': {
+      const view = manager.petView(accountId);
+      if (!view || !view.active) return '没有在守护的宠物';
+      const remain = Number((view.food || {}).remainMs) || 0;
+      if (remain >= Number(strategy.petFeedThresholdMs)) return `宠物食物还够 ${Math.round(remain / 60000)} 分钟，无需补充`;
       await manager.petFeed(accountId);
       return '已喂食宠物';
     }
@@ -257,10 +381,16 @@ async function runTask(key, accountId) {
       const view = manager.friendView(accountId);
       const list = ((view && view.friends) || []).filter((f) => f.canMooch);
       if (!list.length) return '没有可蹭饭的好友';
-      const top = list.slice().sort((a, b) => b.level - a.level)[0];
-      const result = await manager.mooch(top.uid, accountId);
-      if (result && result.ok) return `已蹭饭${top.name}，获得${result.coin || 0}金币`;
-      return `蹭饭${top.name}未成功（服务端原因码 ${result && result.reason != null ? result.reason : '未知'}）`;
+      const targets = list.slice().sort((a, b) => b.level - a.level).slice(0, Math.max(1, Number(strategy.moochPerRound) || 1));
+      let ok = 0;
+      let coin = 0;
+      let lastReason = null;
+      for (const f of targets) {
+        const result = await manager.mooch(f.uid, accountId);
+        if (result && result.ok) { ok += 1; coin += Number(result.coin) || 0; } else lastReason = result && result.reason != null ? result.reason : lastReason;
+      }
+      if (ok) return `已蹭饭 ${ok} 位好友，获得 ${coin} 金币`;
+      return `蹭饭未成功（服务端原因码 ${lastReason != null ? lastReason : '未知'}）`;
     }
     case 'autoClaimDex': {
       const view = manager.dexView(accountId);
@@ -272,6 +402,213 @@ async function runTask(key, accountId) {
         count += Number(result && result.count) || 0;
       }
       return `已领取${count}档图鉴奖励`;
+    }
+    case 'autoVisitFriends': {
+      const view = manager.friendView(accountId);
+      const all = ((view && view.friends) || []).slice().sort((a, b) => b.level - a.level);
+      if (!all.length) return '好友列表为空';
+      const targets = all.slice(0, Math.max(1, Number(strategy.friendsPerRound) || 1));
+      const pat = strategy.likeAfterVisit !== false;
+      let done = 0;
+      let failed = 0;
+      let patFailed = 0;
+      for (const f of targets) {
+        try {
+          const res = await manager.visitFriend(f.uid, accountId, { pat });
+          done += 1;
+          if (pat && res && res.pat && res.pat.ok === false) patFailed += 1;
+        } catch (err) {
+          failed += 1;
+          if (!strategy.skipAbnormalFriend) return `拜访${f.name}失败：${err.message}`;
+        }
+      }
+      if (!done) return `本轮 ${targets.length} 位好友全部拜访失败`;
+      const tail = patFailed ? `（${patFailed} 位拍一拍未成功）` : '';
+      return (failed ? `已拜访 ${done} 位好友，${failed} 位失败` : `已拜访 ${done} 位好友`) + tail;
+    }
+    case 'autoRestOperate': {
+      const before = store.find(accountId) || {};
+      const slots = Array.isArray(before.restSlots) ? before.restSlots : [];
+      const pool = (Array.isArray(before.restSlotPool) ? before.restSlotPool : [])
+        .map((x) => Number(x) || 0).filter(Boolean);
+      // 1) 结算：到成熟时间的实例逐个发 CSRestOperate f3 领收益
+      let collected = 0;
+      let coin = 0;
+      let exp = 0;
+      const now = Date.now();
+      for (const s of slots) {
+        if (!(Number(s.id) > 0)) continue;
+        const readyAt = Number(s.readyAt) || 0;
+        if (readyAt > now) continue;
+        try {
+          const r = await manager.restCollect(s.id, accountId);
+          collected += 1;
+          coin += Number(r.gainedCoin) || 0;
+          exp += Number(r.gainedExp) || 0;
+        } catch { /* 单个失败不阻断，下轮重试 */ }
+      }
+      // 2) 上菜：用空闲出餐位（池子只用回包里见过的 id）补菜单里有库存的菜
+      const after = store.find(accountId) || {};
+      const live = Array.isArray(after.restSlots) ? after.restSlots : [];
+      const menu = (Array.isArray(after.restMenu) ? after.restMenu : [])
+        .filter((m) => Number(m.dishId) > 0 && Number(m.count) > 0);
+      const used = new Set(live.map((s) => Number(s.id)));
+      const free = pool.filter((id) => !used.has(id));
+      let served = 0;
+      if (free.length && menu.length) {
+        const batch = Math.min(free.length, 8);
+        for (let i = 0; i < batch; i += 1) {
+          const dish = menu[i % menu.length];
+          try {
+            await manager.restServe(free[i], dish.dishId, accountId);
+            served += 1;
+          } catch { /* 单个失败不阻断 */ }
+        }
+      }
+      const bits = [];
+      if (collected) bits.push(`结算 ${collected} 份（+${coin} 金币 / +${exp} 经验）`);
+      if (served) bits.push(`上菜 ${served} 份`);
+      if (!bits.length) return '出餐台没有可结算的菜品，也没有空闲位可上菜';
+      return bits.join('，');
+    }
+    case 'autoBigEater': {
+      const info = manager.gourmetInfo(accountId);
+      const byType = (info && info.byType) || {};
+      // 最低档优先：萌新 → 精英 → 王牌
+      const itemId = [990103, 990104, 990105].find((id) => Number(byType[gourmetName(id)] || 0) > 0);
+      if (!itemId) return '没有可用的大胃王';
+      const rows = menuRows(store.find(accountId));
+      if (!rows.length) return '菜单为空，跳过本轮';
+      if (rows.some((r) => r.count <= 0)) return '备菜不足，跳过本轮';
+      await manager.useBigEater(itemId, 1, accountId);
+      return `已使用 1 个${gourmetName(itemId)}`;
+    }
+    case 'autoHireStaff': {
+      const view = manager.staffView(accountId);
+      if (!view) return '员工数据未就绪';
+      const cap = view.capacity || {};
+      const room = (view.room || []).filter((s) => !s.expired);
+      const chef = room.filter((s) => s.job === 1).length;
+      const waiter = room.filter((s) => s.job === 2).length;
+      const wantChef = Math.min(Number(strategy.minChef) || 0, Number(cap.chef) || 0);
+      const wantWaiter = Math.min(Number(strategy.minWaiter) || 0, Number(cap.waiter) || 0);
+      const wantTotal = Math.min(
+        Math.max(Number(strategy.minStaff) || 0, wantChef + wantWaiter),
+        Number(cap.total) || 0,
+      );
+      if (room.length >= wantTotal && chef >= wantChef && waiter >= wantWaiter) return '岗位已达标，无需雇佣';
+
+      const market = (view.market || []).filter((m) => m.canHire).sort((a, b) => b.level - a.level);
+      if (!market.length) return '人才市场没有可雇佣的好友';
+
+      // 先补厨师、再补服务员，总数仍不足时补缺口更大的那一边
+      const plan = [];
+      for (let i = chef; i < wantChef; i += 1) plan.push(1);
+      for (let i = waiter; i < wantWaiter; i += 1) plan.push(2);
+      while (room.length + plan.length < wantTotal) {
+        const c = chef + plan.filter((j) => j === 1).length;
+        const w = waiter + plan.filter((j) => j === 2).length;
+        plan.push(c <= w ? 1 : 2);
+      }
+
+      // 人才市场回包不带雇佣价格，只能用「金币是否高于最低金币」做粗粒度闸门，
+      // 无法保证消费后一定不低于阈值。要精确控制得先抓包确认雇佣价格字段。
+      const record = store.find(accountId);
+      const gold = Number(record && record.gold) || 0;
+      if (gold <= Number(strategy.minGold) || 0) return `金币 ${gold} 不高于最低金币 ${strategy.minGold}，跳过雇佣`;
+
+      let hired = 0;
+      for (let i = 0; i < plan.length && i < market.length; i += 1) {
+        try {
+          await manager.hireStaff(market[i].uid, plan[i], accountId);
+          hired += 1;
+        } catch (err) {
+          if (!strategy.skipAbnormalFriend) return `雇佣${market[i].name}失败：${err.message}`;
+        }
+      }
+      return hired ? `已雇佣 ${hired} 名员工` : '本轮没有雇佣成功';
+    }
+    case 'autoBalanceJob': {
+      const view = manager.staffView(accountId);
+      if (!view) return '员工数据未就绪';
+      const cap = view.capacity || {};
+      const room = (view.room || []).filter((s) => !s.expired);
+      if (!room.length) return '雇员室没有员工';
+      const wantChef = Math.min(Number(strategy.minChef) || 0, Number(cap.chef) || 0);
+      const wantWaiter = Math.min(Number(strategy.minWaiter) || 0, Number(cap.waiter) || 0);
+      let c = room.filter((s) => s.job === 1).length;
+      let w = room.filter((s) => s.job === 2).length;
+      if (c <= wantChef && w <= wantWaiter) return '岗位已平衡，无需调整';
+
+      // 只动多出来的那部分：厨师超编且服务员不足就调过去，反之亦然
+      const toWaiter = [];
+      const toChef = [];
+      for (const s of room) {
+        if (s.job === 1 && c > wantChef && w < wantWaiter) { toWaiter.push(String(s.id)); c -= 1; w += 1; }
+      }
+      for (const s of room) {
+        if (s.job === 2 && w > wantWaiter && c < wantChef) { toChef.push(String(s.id)); w -= 1; c += 1; }
+      }
+      let moved = 0;
+      if (toWaiter.length) { await manager.changeStaffJob(toWaiter, 2, accountId); moved += toWaiter.length; }
+      if (toChef.length) { await manager.changeStaffJob(toChef, 1, accountId); moved += toChef.length; }
+      return moved ? `已调整 ${moved} 名员工岗位` : '没有可调整的员工';
+    }
+    case 'autoPetDeploy': {
+      const view = manager.petView(accountId);
+      if (!view) return '宠物数据未就绪';
+      const remain = Number((view.food || {}).remainMs) || 0;
+      if (view.active) {
+        if (!strategy.petRecallOnEmpty) return '宠物已在守护中';
+        if (remain > 0) return '宠物食物未吃空，保持守护';
+        await manager.petRecall(accountId);
+        return '宠物食物已吃空，已召回';
+      }
+      const available = (view.available || []).slice().sort((a, b) => Number(b.id) - Number(a.id));
+      if (!available.length) return '没有可部署的宠物';
+      const want = Number(strategy.deployPetId) || 0;
+      const pick = want ? available.find((p) => Number(p.id) === want) : available[0];
+      if (!pick) return `没有编号为 ${want} 的可用宠物`;
+      await manager.petDeploy(Number(pick.id), accountId);
+      return `已部署宠物${pick.name || pick.id}`;
+    }
+    case 'autoShopRead': {
+      await manager.refreshShop(accountId);
+      const view = manager.shopView(accountId);
+      const n = ((view && view.items) || []).length;
+      return `商城目录已刷新，共 ${n} 件商品`;
+    }
+    case 'autoShopBuy': {
+      const ids = strategy.shopBuyIds;
+      if (!ids.length) return '未配置自动购买商品 ID，跳过';
+      const view = manager.shopView(accountId);
+      const items = (view && view.items) || [];
+      const targets = items.filter((g) => ids.includes(Number(g.shopId)));
+      if (!targets.length) return `商城里没有已配置的商品（${ids.join(',')}）`;
+      let bought = 0;
+      for (const g of targets) {
+        const limit = Number(g.limitNum) || 0;
+        const done = Number(g.bought) || 0;
+        const left = g.left != null ? Number(g.left) : (limit > 0 ? Math.max(0, limit - done) : 1);
+        if (left <= 0) continue;
+        try {
+          await manager.buy(g.shopId, 1, accountId);
+          bought += 1;
+        } catch (err) {
+          manager.pushLog('warn', `[商城购买]商品 ${g.shopId} 失败：${err.message}`, 'automation');
+        }
+      }
+      return bought ? `已购买 ${bought} 件配置商品` : '已配置的商品都已达限购';
+    }
+    case 'autoUseItem': {
+      const ids = strategy.useItemIds;
+      if (!ids.length) return '未配置自动使用道具 ID，跳过';
+      const record = store.find(accountId);
+      const owned = (record && record.items) || {};
+      const usable = ids.filter((id) => Number(owned[id] || 0) > 0);
+      if (!usable.length) return '已配置的道具当前都没有库存';
+      await manager.useItem(usable[0], 1, accountId);
+      return `已使用 1 个道具 ${usable[0]}`;
     }
     default:
       throw new Error('未知设置项');
@@ -338,9 +675,12 @@ function forget(accountId) {
 
 module.exports = {
   TASKS,
+  STRATEGY_FIELDS,
   fmtMinutes,
   settingsOf,
+  strategyOf,
   updateSetting,
+  updateStrategy,
   runtimeOf,
   runTask,
   start,

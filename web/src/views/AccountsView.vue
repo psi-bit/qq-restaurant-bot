@@ -263,7 +263,7 @@ const gameError = ref('');
 const gameFormOpen = ref(false);
 const gameFormMode = ref('create');
 const gameSaving = ref(false);
-const gameForm = ref({ id: '', name: '', qq: '', code: '' });
+const gameForm = ref({ id: '', name: '', qq: '', token: '', accountValue: '', hashKey: '' });
 const gameFormErrors = ref({});
 
 // 协议端通道（预留接口）
@@ -315,7 +315,7 @@ async function loadGameAccounts() {
 
 function openCreateGame() {
   gameFormMode.value = 'create';
-  gameForm.value = { id: '', name: '', qq: '', code: '' };
+  gameForm.value = { id: '', name: '', qq: '', token: '', accountValue: '', hashKey: '' };
   gameFormErrors.value = {};
   gameFormOpen.value = true;
 }
@@ -326,7 +326,9 @@ function openEditGame(item) {
     id: item.id,
     name: item.name,
     qq: item.qq || '',
-    code: '',
+    token: '',
+    accountValue: '',
+    hashKey: '',
   };
   gameFormErrors.value = {};
   gameFormOpen.value = true;
@@ -338,24 +340,31 @@ function closeGameForm() {
   gameFormErrors.value = {};
 }
 
-/** 从粘贴内容里取 code：支持纯 code，或含 code= 的完整回调链接 */
-function extractCode(raw) {
-  const text = String(raw || '').trim();
-  if (!text) return '';
-  const hit = text.match(/[?&#]code=([^&\s#]+)/i);
-  return hit ? decodeURIComponent(hit[1]) : text;
+/** 三值来自 QQMiniCode 抓包工具：token 32hex / account_value 32hex / hash_key 数字 */
+function normalizeTriple(raw) {
+  return {
+    token: String((raw && raw.token) || '').trim(),
+    accountValue: String((raw && raw.accountValue) || '').trim().toUpperCase(),
+    hashKey: String((raw && raw.hashKey) || '').trim(),
+  };
 }
 
 function validateGameForm() {
   const form = gameForm.value;
   const errors = {};
   const name = form.name.trim();
-  const code = extractCode(form.code);
+  const { token, accountValue, hashKey } = normalizeTriple(form);
   if (name.length < 2 || name.length > 32) errors.name = '账号名称需 2-32 个字符';
   if (form.qq.trim() && !/^\d{5,12}$/.test(form.qq.trim())) errors.qq = 'QQ 号需为 5-12 位数字';
-  if (code && !/^[0-9A-Za-z_-]{8,128}$/.test(code)) errors.code = 'Code 格式不对，请粘贴 code 本身或含 code= 的完整链接';
-  // 新建必须给 Code；修改时留空表示沿用现有凭证
-  if (gameFormMode.value === 'create' && !code) errors.code = '请填入登录 Code';
+  if (token && !/^[0-9A-Fa-f]{32}$/.test(token)) errors.token = 'token 需为 32 位十六进制';
+  if (accountValue && !/^[0-9A-F]{32}$/.test(accountValue)) errors.accountValue = 'account_value 需为 32 位十六进制';
+  if (hashKey && !/^\d{6,20}$/.test(hashKey)) errors.hashKey = 'hash_key 需为 6-20 位数字';
+  // 新建必须给三值；修改时留空表示沿用现有凭证
+  if (gameFormMode.value === 'create') {
+    if (!token) errors.token = '请填入 token';
+    if (!accountValue) errors.accountValue = '请填入 account_value';
+    if (!hashKey) errors.hashKey = '请填入 hash_key';
+  }
   gameFormErrors.value = errors;
   return Object.keys(errors).length === 0;
 }
@@ -364,24 +373,47 @@ async function submitGameForm() {
   if (!validateGameForm()) return;
   gameSaving.value = true;
   const form = gameForm.value;
+  const triple = normalizeTriple(form);
   const body = {
     name: form.name.trim(),
     qq: form.qq.trim(),
-    code: extractCode(form.code),
+    token: triple.token,
+    account_value: triple.accountValue,
+    hash_key: triple.hashKey,
   };
   if (gameFormMode.value === 'edit') body.id = form.id;
 
   const endpoint = gameFormMode.value === 'create' ? '/api/game/accounts' : '/api/game/accounts/update';
   const { status, data } = await api(endpoint, { method: 'POST', body, auth: true });
-  gameSaving.value = false;
 
-  if (status === 200 || status === 201) {
-    gameFormOpen.value = false;
-    emit('toast', { message: data.message || '已保存' });
-    loadGameAccounts();
+  if (status !== 200 && status !== 201) {
+    gameSaving.value = false;
+    emit('toast', { message: data.message || '保存失败', error: true });
     return;
   }
-  emit('toast', { message: data.message || '保存失败', error: true });
+
+  // 新建弹窗按钮是「保存并启动」：创建成功后紧接着用一次性 Code 启动上线
+  if (gameFormMode.value === 'create' && data.account?.id) {
+    const startRes = await api('/api/game/accounts/start', {
+      method: 'POST',
+      body: { id: data.account.id },
+      auth: true,
+    });
+    gameSaving.value = false;
+    gameFormOpen.value = false;
+    loadGameAccounts();
+    if (startRes.status === 200 && startRes.data.ok) {
+      emit('toast', { message: '游戏账号已添加并上线' });
+    } else {
+      emit('toast', { message: `账号已添加，但启动失败：${startRes.data.message || '请检查 token / account_value / hash_key'}`, error: true });
+    }
+    return;
+  }
+
+  gameSaving.value = false;
+  gameFormOpen.value = false;
+  emit('toast', { message: data.message || '已保存', error: data.started === false });
+  loadGameAccounts();
 }
 
 /* ------------------------- 协议端通道 ------------------------- */
@@ -582,7 +614,7 @@ onMounted(() => {
         </div>
         <h2 class="mt-5 text-2xl font-extrabold">还没有游戏账号</h2>
         <p class="mt-2 max-w-md text-sm leading-relaxed text-muted-foreground">
-          点「添加账号」填账号名称、QQ 号和登录 Code 即可上线；Code 一次性有效，登录成功后自动换出长期凭证。
+          点「添加账号」填账号名称、QQ 号和抓包三值（token / account_value / hash_key）即可上线；token 一次性有效，登录成功后自动换出长期凭证。
         </p>
         <Button class="mt-5" size="sm" variant="accent" @click="openCreateGame">
           <Plus class="h-3.5 w-3.5" /> 添加账号
@@ -617,7 +649,7 @@ onMounted(() => {
                 </p>
                 <p class="mt-0.5 truncate font-mono text-[0.5625rem] text-muted-foreground">
                   <template v-if="item.qq">QQ {{ item.qq }} · </template>
-                  凭证：{{ item.hasCode ? '待用 Code' : item.hasToken ? '长期令牌' : '无' }}
+                  凭证：{{ item.hasCode ? '待用 token' : item.hasToken ? '长期令牌' : '无' }}
                 </p>
                 <p v-if="item.ownerEmail" class="mt-0.5 truncate font-mono text-[0.5625rem] text-muted-foreground">
                   归属 {{ item.ownerEmail }}
@@ -831,7 +863,7 @@ onMounted(() => {
   <Modal
     :open="gameFormOpen"
     :title="gameFormMode === 'create' ? '添加游戏账号' : '修改游戏账号'"
-    :subtitle="gameFormMode === 'create' ? '账号名称 + QQ 号 + 登录 Code 即可上线' : '修改后会自动用新凭证重连'"
+    :subtitle="gameFormMode === 'create' ? '账号名称 + QQ 号 + token / account_value / hash_key 即可上线' : '三项留空表示沿用现有凭证，修改后自动重连'"
     @close="closeGameForm"
   >
     <div class="space-y-4">
@@ -850,19 +882,29 @@ onMounted(() => {
       </div>
 
       <div>
-        <Label for="game-code">登录 Code</Label>
-        <textarea
-          id="game-code"
-          v-model="gameForm.code"
-          rows="3"
-          placeholder="粘贴 Code，或包含 code= 的完整回调链接"
-          class="mt-1.5 w-full resize-y border border-input bg-transparent px-2 py-2 font-mono text-[0.6875rem] leading-relaxed text-foreground outline-none focus:border-primary"
-        />
-        <p v-if="gameFormErrors.code" class="mt-1 font-mono text-[0.6875rem] text-destructive">{{ gameFormErrors.code }}</p>
-        <p v-else class="mt-1 font-mono text-[0.6875rem] text-muted-foreground">
-          一次性有效、约 5 分钟过期。登录成功后会从 CSLogin.res 换出长期凭证，之后重连不再需要 Code。
-        </p>
+        <Label for="game-token">token</Label>
+        <Input id="game-token" v-model="gameForm.token" placeholder="32 位十六进制登录票据" maxlength="64" class="mt-1.5 font-mono" />
+        <p v-if="gameFormErrors.token" class="mt-1 font-mono text-[0.6875rem] text-destructive">{{ gameFormErrors.token }}</p>
+        <p v-else class="mt-1 font-mono text-[0.6875rem] text-muted-foreground">抓包工具（QQMiniCode）里的 token，一次性有效</p>
       </div>
+
+      <div>
+        <Label for="game-account-value">account_value</Label>
+        <Input id="game-account-value" v-model="gameForm.accountValue" placeholder="32 位十六进制账号标识" maxlength="64" class="mt-1.5 font-mono" />
+        <p v-if="gameFormErrors.accountValue" class="mt-1 font-mono text-[0.6875rem] text-destructive">{{ gameFormErrors.accountValue }}</p>
+        <p v-else class="mt-1 font-mono text-[0.6875rem] text-muted-foreground">同一次抓包的 account_value（大写）</p>
+      </div>
+
+      <div>
+        <Label for="game-hash-key">hash_key</Label>
+        <Input id="game-hash-key" v-model="gameForm.hashKey" placeholder="数字校验值" maxlength="32" class="mt-1.5 font-mono" />
+        <p v-if="gameFormErrors.hashKey" class="mt-1 font-mono text-[0.6875rem] text-destructive">{{ gameFormErrors.hashKey }}</p>
+        <p v-else class="mt-1 font-mono text-[0.6875rem] text-muted-foreground">与 account_value 成对的 hash_key（数字）</p>
+      </div>
+
+      <p class="font-mono text-[0.6875rem] text-muted-foreground">
+        修改账号时三项留空表示沿用现有凭证；token 登录成功后会换出长期凭证，重连不再需要 token。
+      </p>
 
       <Alert variant="info">
         <template #icon><CircleAlert class="mt-0.5 h-4 w-4 shrink-0" /></template>

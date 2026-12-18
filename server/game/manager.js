@@ -84,13 +84,33 @@ function gourmetInfo(id) {
 
 /** 使用大胃王：调用 CSItemUse */
 async function useBigEater(itemId, count = 1, id) {
+  return useItem(itemId, count, id);
+}
+
+/** 通用道具使用（CSItemUse）：大胃王只是其中一类，自动化按配置的道具 ID 调用 */
+async function useItem(itemId, count = 1, id) {
   const target = id || (shopView() || {}).accountId;
   const record = store.find(target);
   if (!record) throw new Error('账号不存在');
-  if (!record.running || record.status !== 'online') throw new Error('账号未在线，无法使用大胃王');
+  if (!record.running || record.status !== 'online') throw new Error('账号未在线，无法使用道具');
   const session = ensureSession(record);
   if (!session.ws || session.ws.closed) await start(record.id);
   return session.useItem(itemId, count);
+}
+
+/** 拜访好友：进入其餐厅场景再离场（客户端固定序列）；opts.pat === false 时跳过拍一拍 */
+async function visitFriend(uid, id, opts = {}) {
+  return withMenuSession(id, (session) => session.visitFriend(uid, opts));
+}
+
+/** 经营结算：领取出餐台上已成熟实例的收益（CSRestOperate f3） */
+async function restCollect(instanceId, id) {
+  return withMenuSession(id, (session) => session.restCollect(instanceId));
+}
+
+/** 上菜：把菜单菜品放到空闲出餐位（CSRestOperate f2） */
+async function restServe(slotId, dishId, id) {
+  return withMenuSession(id, (session) => session.restServe(slotId, dishId));
 }
 
 /** 当前展示账号（在线优先） */
@@ -384,6 +404,10 @@ module.exports = {
   getLogs,
   gourmetInfo,
   useBigEater,
+  useItem,
+  visitFriend,
+  restCollect,
+  restServe,
   dishMenuView,
   clearMenu,
   removeSlotDish,

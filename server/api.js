@@ -12,6 +12,7 @@ const gameConfig = require('./game/config');
 const gameStore = require('./game/store');
 const gameProvider = require('./game/provider');
 const automation = require('./game/automation');
+const gameVersion = require('./game/version');
 
 const SESSION_TTL = 7 * 24 * 60 * 60 * 1000;
 const CAPTCHA_TTL = 5 * 60 * 1000;
@@ -1128,14 +1129,16 @@ async function gameShopBuy(req, body) {
   if (!goods) return json(404, { ok: false, message: '商品不存在，请先刷新商城' });
 
   const cost = (goods.price || 0) * count;
-  if (!goods.free && view.coupon != null && cost > view.coupon) {
-    return json(400, { ok: false, message: `点券不足：需要 ${cost}，当前 ${view.coupon}` });
+  const currencyName = goods.currencyName || '点券';
+  const balance = goods.currency === 1 ? view.gold : view.coupon;
+  if (!goods.free && balance != null && cost > balance) {
+    return json(400, { ok: false, message: `${currencyName}不足：需要 ${cost}，当前 ${balance}` });
   }
 
   try {
     const result = await manager.buy(shopId, count, guard.record.id);
     if (!result.ok) {
-      return json(400, { ok: false, message: '购买未成功：可能点券不足或已达购买上限', ...result, shop: manager.shopView(guard.record.id) });
+      return json(400, { ok: false, message: `购买未成功：可能${currencyName}不足或已达购买上限`, ...result, shop: manager.shopView(guard.record.id) });
     }
     return json(200, {
       ok: true,
@@ -1685,11 +1688,11 @@ async function gameActive(req, body) {
   });
 }
 
-/** 从粘贴内容里提取 code：支持纯 code、含 code= 的完整回调链接 */
+/** 从粘贴内容里提取 code：支持纯 code、code=xxx、或含 code= 的完整回调链接 */
 function extractCode(raw) {
   const text = String(raw || '').trim();
   if (!text) return '';
-  const fromQuery = text.match(/[?&#]code=([^&\s#]+)/i);
+  const fromQuery = text.match(/(?:^|[?&#])code=([^&\s#]+)/i);
   if (fromQuery) return decodeURIComponent(fromQuery[1]);
   return text;
 }
@@ -1697,13 +1700,19 @@ function extractCode(raw) {
 function normalizeGameInput(body) {
   const name = String(body.name || '').trim();
   const qq = String(body.qq || '').trim();
-  const code = extractCode(body.code);
+  // 三值来自 QQMiniCode 抓包工具：token（32 位十六进制登录票据）/ account_value（32 位十六进制）/ hash_key（数字）
+  // 兼容旧字段名 code / accountValue / hashKey；token 内部映射到一次性凭证 code 路径
+  const token = String(body.token ?? body.code ?? '').trim();
+  const accountValue = String(body.account_value ?? body.accountValue ?? '').trim().toUpperCase();
+  const hashKey = String(body.hash_key ?? body.hashKey ?? '').trim();
 
   if (name.length < 2 || name.length > 32) return { error: '账号名称需 2-32 个字符' };
   if (qq && !/^\d{5,12}$/.test(qq)) return { error: 'QQ 号需为 5-12 位数字' };
-  if (code && !/^[0-9A-Za-z_-]{8,128}$/.test(code)) return { error: '登录 Code 格式不对，请粘贴 code 本身或含 code= 的完整链接' };
+  if (token && !/^[0-9A-Fa-f]{32}$/.test(token)) return { error: 'token 需为 32 位十六进制字符' };
+  if (accountValue && !/^[0-9A-F]{32}$/.test(accountValue)) return { error: 'account_value 需为 32 位十六进制字符' };
+  if (hashKey && !/^\d{6,20}$/.test(hashKey)) return { error: 'hash_key 需为 6-20 位数字' };
 
-  return { value: { name, qq, code } };
+  return { value: { name, qq, token, accountValue, hashKey } };
 }
 
 async function gameCreate(req, body) {
@@ -1712,8 +1721,11 @@ async function gameCreate(req, body) {
   const parsed = normalizeGameInput(body || {});
   if (parsed.error) return json(400, { ok: false, message: parsed.error });
   const { value } = parsed;
-  if (!value.code) {
-    return json(400, { ok: false, message: '请填入登录 Code' });
+  if (!value.token) return json(400, { ok: false, message: '请填入 token（32 位十六进制登录票据）' });
+  if (!value.accountValue) return json(400, { ok: false, message: '请填入 account_value（32 位十六进制）' });
+  if (!value.hashKey) return json(400, { ok: false, message: '请填入 hash_key（数字）' });
+  if (gameStore.findByAccountValue(value.accountValue)) {
+    return json(409, { ok: false, message: '该 account_value 已添加过游戏账号' });
   }
 
   // 归属：管理员可以指定给某个网页账号，其他人只能建在自己名下
@@ -1725,7 +1737,15 @@ async function gameCreate(req, body) {
     ownerId = owner.id;
   }
 
-  const record = gameStore.create({ ...value, ownerId });
+  const record = gameStore.create({
+    name: value.name,
+    qq: value.qq,
+    accountValue: value.accountValue,
+    hashKey: value.hashKey,
+    // 32 位票据与旧「登录 Code」同一入口：首次连接 CSGetAccount 换长期凭证
+    code: value.token,
+    ownerId,
+  });
   manager.pushLog('normal', `已添加游戏账号${record.name}`, 'account');
   return json(201, { ok: true, message: '游戏账号已添加', account: gameStore.publicView(record) });
 }
@@ -1744,8 +1764,10 @@ async function gameUpdate(req, body) {
     name: value.name,
     qq: value.qq,
     // 留空表示沿用现有凭证
-    code: value.code || '',
+    code: value.token || '',
   };
+  if (value.accountValue) patch.accountValue = value.accountValue;
+  if (value.hashKey) patch.hashKey = value.hashKey;
   const wantedOwner = String((body && body.ownerId) || '');
   if (wantedOwner && guard.account.role === 'admin') {
     const owner = store.findById(wantedOwner);
@@ -1755,18 +1777,18 @@ async function gameUpdate(req, body) {
 
   const next = gameStore.update(record.id, patch);
 
-  // 修改后如果正在运行，重连一次让新令牌生效
-  if (next.running) {
+  // 修改后如果正在运行或提交了新 token，自动重连/启动让新凭证立即生效
+  if (next.running || value.token) {
     try {
       const session = manager.ensureSession(next);
-      session.stop('配置已更新，准备重连');
+      if (next.running) session.stop('配置已更新，准备重连');
       await manager.start(next.id);
     } catch (err) {
-      return json(200, { ok: true, message: `已保存，但重连失败：${err.message}`, account: gameStore.publicView(gameStore.find(next.id)) });
+      return json(200, { ok: true, started: false, message: `已保存，但启动失败：${err.message}`, account: gameStore.publicView(gameStore.find(next.id)) });
     }
   }
   manager.pushLog('normal', `游戏账号${record.name}配置已更新`, 'account');
-  return json(200, { ok: true, message: '账号已更新', account: gameStore.publicView(gameStore.find(next.id)) });
+  return json(200, { ok: true, started: Boolean(next.running || value.token), message: value.token ? '账号已更新并上线' : '账号已更新', account: gameStore.publicView(gameStore.find(next.id)) });
 }
 
 /* --------------------------- 协议端通道（预留接口） --------------------------- */
@@ -1892,6 +1914,8 @@ async function gameSettings(req) {
       maxText: automation.fmtMinutes(t.maxMinutes),
     })),
     settings: automation.settingsOf(guard.record.id),
+    strategyFields: automation.STRATEGY_FIELDS,
+    strategy: automation.strategyOf(guard.record.id),
   });
 }
 
@@ -1906,6 +1930,42 @@ async function gameSettingsUpdate(req, body) {
       intervalMinutes: body && body.intervalMinutes,
     });
     return json(200, { ok: true, settings });
+  } catch (err) {
+    return json(400, { ok: false, message: err.message });
+  }
+}
+
+/** 保存策略参数：{ patch: { 字段名: 值 } }，逐项校验范围，未知字段忽略 */
+async function gameStrategyUpdate(req, body) {
+  const guard = gameGuard(req);
+  if (guard.error) return guard.error;
+  const patch = body && body.patch;
+  if (!patch || typeof patch !== 'object' || Array.isArray(patch)) {
+    return json(400, { ok: false, message: '策略参数格式错误' });
+  }
+  try {
+    const strategy = automation.updateStrategy(guard.record.id, patch);
+    return json(200, { ok: true, strategy });
+  } catch (err) {
+    return json(400, { ok: false, message: err.message });
+  }
+}
+
+/** 读取当前游戏客户端版本设置（全局生效） */
+async function gameVersionInfo(req) {
+  const guard = userGuard(req);
+  if (guard.error) return guard.error;
+  return json(200, { ok: true, ...gameVersion.getConfig() });
+}
+
+/** 手动修改游戏客户端版本：{ version: "1.169.888.1" }，重启账号后生效 */
+async function gameVersionUpdate(req, body) {
+  const guard = userGuard(req);
+  if (guard.error) return guard.error;
+  try {
+    const saved = gameVersion.setVersion(body && body.version);
+    manager.pushLog('normal', `游戏版本已设为 ${saved.version}`, 'settings');
+    return json(200, { ok: true, message: `游戏版本已保存为 ${saved.version}`, ...saved });
   } catch (err) {
     return json(400, { ok: false, message: err.message });
   }
@@ -1979,4 +2039,7 @@ module.exports = {
   gameRefreshCode,
   gameSettings,
   gameSettingsUpdate,
+  gameStrategyUpdate,
+  gameVersionInfo,
+  gameVersionUpdate,
 };
