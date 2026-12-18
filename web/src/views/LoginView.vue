@@ -13,7 +13,7 @@ import { useCaptcha } from '../useCaptcha';
 import { useNotice } from '../useNotice';
 
 const emit = defineEmits(['login', 'toast', 'goto']);
-const form = reactive({ email: '2330940045@qq.com', password: '', captcha: '' });
+const form = reactive({ email: '', password: '', captcha: '' });
 const busy = ref(false);
 const { challenge, emailSent, maskedEmail, loading: captchaLoading, error: captchaError, resendLeft, refresh } = useCaptcha(() => form.email);
 const { message, kind, set, startLockCountdown } = useNotice();
