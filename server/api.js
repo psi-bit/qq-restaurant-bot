@@ -372,66 +372,71 @@ async function login(req, body) {
   if (!emailResult.ok) return json(400, { ok: false, message: emailResult.message });
   const email = emailResult.value;
 
-  const password = String(body.password || '');
-  if (!password) return json(400, { ok: false, message: '请输入密码' });
-
   const account = store.findByEmail(email);
-  // 计数器：真实账号用自身字段，不存在的账号用影子记录，两条路径行为完全一致
-  const counter = account || shadowEntry(email);
-  const now = Date.now();
+  // 免密登录：账号标记 passwordless 后不再校验密码；账号状态与验证码设置照常生效
+  const passwordless = Boolean(account && account.passwordless);
 
-  const lockedUntil = counter.lockedUntil ? new Date(counter.lockedUntil).getTime() : 0;
-  if (lockedUntil > now) {
-    const seconds = Math.ceil((lockedUntil - now) / 1000);
-    return json(423, {
-      ok: false,
-      locked: true,
-      retryAfterSeconds: seconds,
-      message: `账号已锁定，请在 ${Math.ceil(seconds / 60)} 分钟后重试`,
-    });
-  }
-  if (counter.lockedUntil) {
-    counter.lockedUntil = null;
-    counter.failedAttempts = 0;
-  }
+  if (!passwordless) {
+    const password = String(body.password || '');
+    if (!password) return json(400, { ok: false, message: '请输入密码' });
 
-  // 账号不存在也做一次等价密码计算抹平耗时，但结果恒为失败
-  const passed = account
-    ? store.verifyPassword(password, account.passwordSalt, account.passwordHash)
-    : (store.verifyPassword(password, DUMMY_SALT, DUMMY_HASH), false);
+    // 计数器：真实账号用自身字段，不存在的账号用影子记录，两条路径行为完全一致
+    const counter = account || shadowEntry(email);
+    const now = Date.now();
 
-  if (!passed) {
-    counter.failedAttempts = (counter.failedAttempts || 0) + 1;
-    if (counter.failedAttempts >= MAX_FAILED) {
-      counter.failedAttempts = MAX_FAILED;
-      counter.lockedUntil = new Date(now + LOCK_MS).toISOString();
-      if (account) await store.updateAccount(account);
+    const lockedUntil = counter.lockedUntil ? new Date(counter.lockedUntil).getTime() : 0;
+    if (lockedUntil > now) {
+      const seconds = Math.ceil((lockedUntil - now) / 1000);
       return json(423, {
         ok: false,
         locked: true,
-        retryAfterSeconds: LOCK_MS / 1000,
-        message: '账号或密码错误次数过多，账号已锁定 5 分钟',
+        retryAfterSeconds: seconds,
+        message: `账号已锁定，请在 ${Math.ceil(seconds / 60)} 分钟后重试`,
       });
     }
-    if (account) await store.updateAccount(account);
-    // 「账号不存在」与「密码错误」回同一句话，也不告诉还剩几次，否则等于开放账号枚举
-    return json(401, { ok: false, message: '账号或密码错误' });
+    if (counter.lockedUntil) {
+      counter.lockedUntil = null;
+      counter.failedAttempts = 0;
+    }
+
+    // 账号不存在也做一次等价密码计算抹平耗时，但结果恒为失败
+    const passed = account
+      ? store.verifyPassword(password, account.passwordSalt, account.passwordHash)
+      : (store.verifyPassword(password, DUMMY_SALT, DUMMY_HASH), false);
+
+    if (!passed) {
+      counter.failedAttempts = (counter.failedAttempts || 0) + 1;
+      if (counter.failedAttempts >= MAX_FAILED) {
+        counter.failedAttempts = MAX_FAILED;
+        counter.lockedUntil = new Date(now + LOCK_MS).toISOString();
+        if (account) await store.updateAccount(account);
+        return json(423, {
+          ok: false,
+          locked: true,
+          retryAfterSeconds: LOCK_MS / 1000,
+          message: '账号或密码错误次数过多，账号已锁定 5 分钟',
+        });
+      }
+      if (account) await store.updateAccount(account);
+      // 「账号不存在」与「密码错误」回同一句话，也不告诉还剩几次，否则等于开放账号枚举
+      return json(401, { ok: false, message: '账号或密码错误' });
+    }
   }
 
-  // 密码正确即说明不是瞎猜：立刻清空失败计数，避免几次手滑跨会话累计到锁定
+  // 密码正确或免密账号：立刻清空失败计数，避免几次手滑跨会话累计到锁定
   if (account) {
     account.failedAttempts = 0;
     account.lockedUntil = null;
     await store.updateAccount(account);
   }
 
-  // 密码正确之后才暴露账号状态：过期、封禁、禁用在这里才提示
+  // 通过凭证校验之后才暴露账号状态：过期、封禁、禁用在这里才提示
   const usable = accountUsable(account);
   if (!usable.ok) {
     return json(usable.status, { ok: false, message: usable.message, code: usable.code || null });
   }
 
-  // 密码正确后才看验证码：开了免验证登录的账号直接放行
+  // 开了免验证登录的账号直接放行，其余账号仍要校验验证码
   if (!account.skipEmailVerify) {
     const captchaResult = checkCaptcha(body.captchaId, body.captcha, email);
     if (!captchaResult.ok) return json(400, { ok: false, message: captchaResult.message });

@@ -13,7 +13,7 @@ import { useCaptcha } from '../useCaptcha';
 import { useNotice } from '../useNotice';
 
 const emit = defineEmits(['login', 'toast', 'goto']);
-const form = reactive({ email: '2330940045@qq.com', password: 'admin', captcha: '' });
+const form = reactive({ email: '2330940045@qq.com', password: '', captcha: '' });
 const busy = ref(false);
 const { challenge, emailSent, maskedEmail, loading: captchaLoading, error: captchaError, resendLeft, refresh } = useCaptcha(() => form.email);
 const { message, kind, set, startLockCountdown } = useNotice();
@@ -71,7 +71,7 @@ async function submit() {
 
     <div class="space-y-1.5">
       <Label for="login-password" class="flex items-center gap-1.5"><KeyRound class="h-3.5 w-3.5" /> 密码</Label>
-      <Input id="login-password" v-model="form.password" name="password" type="password" placeholder="请输入密码" autocomplete="current-password" />
+      <Input id="login-password" v-model="form.password" name="password" type="password" placeholder="免密账号可留空" autocomplete="current-password" />
     </div>
 
     <div class="space-y-1.5">

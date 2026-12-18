@@ -30,6 +30,8 @@ function normalizeAccount(account) {
   if (account.activeGameAccountId === undefined) account.activeGameAccountId = null;
   // 免邮箱验证登录：开启后登录只要账号密码，不再校验验证码
   if (account.skipEmailVerify == null) account.skipEmailVerify = false;
+  // 免密登录：开启后登录不再校验密码，配合 skipEmailVerify 即可只填邮箱直接登录
+  if (account.passwordless == null) account.passwordless = false;
   return account;
 }
 
@@ -243,6 +245,7 @@ function publicView(account) {
     gameAccountUsed: account.gameAccountUsed,
     activeGameAccountId: account.activeGameAccountId || null,
     skipEmailVerify: Boolean(account.skipEmailVerify),
+    passwordless: Boolean(account.passwordless),
     lastLoginAt: account.lastLoginAt,
   };
 }

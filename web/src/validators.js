@@ -13,8 +13,9 @@ function checkEmail(value) {
 }
 
 function checkPassword(value, email = '', forLogin = false) {
-  if (!value) return '请输入密码';
+  // 登录页允许密码留空：免密账号直接登录，其他账号由服务端返回「请输入密码」
   if (forLogin) return '';
+  if (!value) return '请输入密码';
   if (value.length < 8 || value.length > 32) return '密码长度需为 8-32 位';
   if (!PASSWORD_ALLOWED.test(value)) return "密码只能包含字母、数字和常用符号 . * , ' ! @ # $ % & + - _ ?";
 
