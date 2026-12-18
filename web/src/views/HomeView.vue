@@ -100,10 +100,13 @@ function fmtNumber(value) {
 /* ------------------------- 经验进度 / 升级速度 / 日志 ------------------------- */
 const LOG_FILTERS = [
   { value: 'all', label: '全部' },
-  { value: 'normal', label: '正常' },
+  { value: 'normal', label: '成功' },
+  { value: 'info', label: '信息' },
+  { value: 'skip', label: '条件跳过' },
   { value: 'warn', label: '警告' },
   { value: 'fatal', label: '致命' },
 ];
+const LEVEL_LABEL = { normal: '成功', info: '信息', skip: '条件跳过', warn: '警告', fatal: '致命' };
 const logFilter = ref('all');
 
 const expPercent = computed(() => {
@@ -302,13 +305,37 @@ function logCount(level) {
 function levelDot(level) {
   if (level === 'fatal') return 'bg-destructive';
   if (level === 'warn') return 'bg-warning';
+  if (level === 'skip') return 'bg-muted-foreground';
+  if (level === 'info') return 'bg-primary';
   return 'bg-success';
 }
 
 function levelText(level) {
   if (level === 'fatal') return 'text-destructive';
   if (level === 'warn') return 'text-foreground';
+  if (level === 'skip') return 'text-muted-foreground';
   return 'text-foreground/80';
+}
+
+function levelLabel(level) {
+  return LEVEL_LABEL[level] || '成功';
+}
+
+function levelBadge(level) {
+  if (level === 'fatal') return 'bg-destructive/10 text-destructive';
+  if (level === 'warn') return 'bg-warning/15 text-foreground';
+  if (level === 'skip') return 'bg-muted text-muted-foreground';
+  if (level === 'info') return 'bg-primary/10 text-primary';
+  return 'bg-success/15 text-success';
+}
+
+function logModule(log) {
+  return (log && log.module) || '';
+}
+
+/** 模块标签已经单独显示，消息里的 [模块] 前缀去掉 */
+function logMessage(log) {
+  return String((log && log.message) || '').replace(/^\[[^\]]{1,12}\]\s*/, '');
 }
 
 function logTime(iso) {
@@ -1026,7 +1053,15 @@ onUnmounted(() => {
                 >
                   <span class="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full" :class="levelDot(log.level)"></span>
                   <span class="shrink-0 font-mono text-[10.5px] leading-5 text-muted-foreground">{{ logTime(log.at) }}</span>
-                  <span class="min-w-0 flex-1 text-xs leading-5" :class="levelText(log.level)">{{ log.message }}</span>
+                  <span
+                    v-if="logModule(log)"
+                    class="shrink-0 rounded bg-muted px-1.5 py-0.5 text-[10px] font-semibold leading-none text-muted-foreground"
+                  >{{ logModule(log) }}</span>
+                  <span
+                    class="shrink-0 rounded px-1.5 py-0.5 text-[10px] font-semibold leading-none"
+                    :class="levelBadge(log.level)"
+                  >{{ levelLabel(log.level) }}</span>
+                  <span class="min-w-0 flex-1 text-xs leading-5" :class="levelText(log.level)">{{ logMessage(log) }}</span>
                 </div>
               </div>
             </div>

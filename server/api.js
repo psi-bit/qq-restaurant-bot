@@ -1591,6 +1591,39 @@ async function gameFriendRefresh(req) {
   }
 }
 
+/** 只读好友名片：CSFriendCard，不进场景、不产生互动 */
+async function gameFriendCard(req, body, query) {
+  const guard = gameGuard(req);
+  if (guard.error) return guard.error;
+  const uid = String((query && query.get('uid')) || (body && body.uid) || '').trim();
+  if (!/^\d+$/.test(uid)) return json(400, { ok: false, message: '缺少好友 uid' });
+  try {
+    const card = await manager.friendCard(uid, guard.record.id);
+    const view = manager.friendView(guard.record.id);
+    const hit = ((view && view.friends) || []).find((f) => String(f.uid) === String(uid)) || null;
+    return json(200, { ok: true, card, friend: hit });
+  } catch (err) {
+    return json(400, { ok: false, message: err.message });
+  }
+}
+
+/** 重新同步任务定义与任务状态（任务名/分组以服务端为准） */
+async function gameTasksRefresh(req) {
+  const guard = gameGuard(req);
+  if (guard.error) return guard.error;
+  try {
+    const result = await manager.refreshTasks(guard.record.id);
+    return json(200, {
+      ok: true,
+      message: `任务已同步（定义 ${result.defs} 条，状态 ${result.states} 条）`,
+      result,
+      profile: manager.profileView(guard.record.id),
+    });
+  } catch (err) {
+    return json(400, { ok: false, message: err.message });
+  }
+}
+
 async function gameFriendRecords(req) {
   const guard = gameGuard(req);
   if (guard.error) return guard.error;
@@ -1652,8 +1685,14 @@ async function gameFriendExpose(req, body) {
   if (!/^\d+$/.test(uid)) return json(400, { ok: false, message: '缺少好友 uid' });
   try {
     const result = await manager.stealExpose(uid, guard.record.id);
-    if (result.reason != null && result.reason !== 1) {
-      return json(400, { ok: false, message: `揭发未成功（服务端原因码 ${result.reason}）`, result });
+    if (!result.ok) {
+      return json(400, {
+        ok: false,
+        message: result.ntf === false
+          ? '揭发未成功：游戏没有返回揭发结果'
+          : `揭发未成功（受理码 ${result.resCode}，原因码 ${result.reason}）`,
+        result,
+      });
     }
     return json(200, {
       ok: true,
@@ -2048,6 +2087,8 @@ module.exports = {
   gameProfileAction,
   gameFriends,
   gameFriendRefresh,
+  gameFriendCard,
+  gameTasksRefresh,
   gameFriendRecords,
   gameFriendSteal,
   gameFriendExpose,

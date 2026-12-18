@@ -68,6 +68,32 @@ const TASKS = [
 ];
 const TASK_MAP = new Map(TASKS.map((t) => [t.key, t]));
 
+/** 自动化功能 → 运行日志模块标签 */
+const TASK_MODULE = {
+  autoUpgradeLevel: '餐厅', autoUpgradeStar: '餐厅',
+  autoClaimTasks: '任务', autoShareReward: '任务',
+  autoAddDishes: '菜品', autoUpgradeDishes: '菜品',
+  autoRenewStaff: '员工', autoHireStaff: '员工', autoBalanceJob: '员工',
+  autoFeedPet: '宠物', autoPetDeploy: '宠物',
+  autoFreeShop: '商城', autoShopRead: '商城', autoShopBuy: '商城', autoUseItem: '商城',
+  autoBigEater: '大胃王',
+  autoRestOperate: '经营',
+  autoStealFriend: '好友', autoExposeFriends: '好友', autoMoochFriends: '好友', autoVisitFriends: '好友',
+  autoClaimDex: '图鉴',
+};
+
+function moduleOf(key) {
+  return TASK_MODULE[key] || '系统';
+}
+
+/** 结果文案 → 日志级别：什么都没做算「条件跳过」，做了算「成功」 */
+function logLevelOf(result) {
+  const text = String(result || '');
+  if (/^失败/.test(text)) return 'warn';
+  if (/无需|没有|跳过|忽略|未达成|已达|暂无|未配置|已领取|不可|为空|不足|未开启|已停止/.test(text)) return 'skip';
+  return 'normal';
+}
+
 /**
  * 消费与频率策略：与模块开关分离的一组约束。
  * type: int 整数 / bool 开关 / ids 逗号分隔的 ID 列表
@@ -312,11 +338,31 @@ async function runTask(key, accountId) {
       return '已自动升星餐厅';
     }
     case 'autoClaimTasks': {
-      const view = manager.profileView(accountId);
-      const list = [...(view.daily || []), ...(view.growth || [])].filter((t) => t.claimable);
-      if (!list.length) return '没有可领取的任务奖励';
-      for (const t of list) await manager.claimTask(t.taskId, accountId);
-      return `已领取${list.length}个任务奖励`;
+      // 成长任务是链式的：领完一个服务端才下发下一个，所以要反复重读视图再领
+      let claimed = 0;
+      const failed = [];
+      for (let round = 0; round < 5; round += 1) {
+        const view = manager.profileView(accountId);
+        const list = [...(view.growth || []), ...(view.daily || [])].filter((t) => t.claimable);
+        if (!list.length) break;
+        let progressed = false;
+        for (const t of list) {
+          const who = t.name || `任务 ${t.taskId}`;
+          try {
+            await manager.claimTask(t.taskId, accountId);
+            claimed += 1;
+            progressed = true;
+          } catch (err) {
+            // 单个任务失败不中断整轮，否则后面的成长任务永远领不到
+            failed.push(`${who}：${err.message}`);
+            manager.pushLog('warn', `[任务]领取「${who}」失败：${err.message}`, 'automation');
+          }
+        }
+        if (!progressed) break;
+      }
+      if (!claimed && !failed.length) return '没有可领取的任务奖励';
+      if (failed.length) return `已领取${claimed}个任务奖励，${failed.length}个失败（${failed.slice(0, 3).join('；')}）`;
+      return `已领取${claimed}个任务奖励`;
     }
     case 'autoShareReward': {
       const view = manager.profileView(accountId);
@@ -369,8 +415,9 @@ async function runTask(key, accountId) {
       if (!list.length) return '没有可揭发的好友';
       let caught = 0;
       let rejected = 0;
-      for (const f of list) {
-        const one = await manager.stealExpose(f.uid, accountId);
+      // 一次锁住场景，在好友场景之间直接切换（客户端就是这么连着揭发的）
+      const results = await manager.exposeMany(list.map((f) => f.uid), accountId);
+      for (const one of results) {
         caught += Number(one && one.hits) || 0;
         if (!one || one.ok === false) rejected += 1;
       }
@@ -633,10 +680,12 @@ async function tick() {
       try {
         const result = await runTask(task.key, record.id);
         setRuntime(record.id, task.key, { lastResult: result });
+        // 每次检测都写一条运行日志：成功 / 条件跳过 / 警告，便于对照参考站的日志密度
+        manager.pushLog(logLevelOf(result), `[${moduleOf(task.key)}]${task.label}：${result}`, 'automation');
       } catch (err) {
         const text = `失败：${err.message}`;
         setRuntime(record.id, task.key, { lastResult: text });
-        manager.pushLog('warn', `[自动设置]${task.label}${text}`, 'automation');
+        manager.pushLog('warn', `[${moduleOf(task.key)}]${task.label}${text}`, 'automation');
       } finally {
         inFlight.delete(lock);
       }

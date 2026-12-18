@@ -209,6 +209,12 @@ function buildMenuView(record) {
     level,
     cuisine: { id: Number(record && record.mainFamilyId) || 0, name: familyName(record && record.mainFamilyId) },
     slots,
+    // 槽位解锁表：未达等级的槽位必须显示为锁定，不能让用户以为可以上架
+    slotDefs: slotDefs.map((s) => {
+      const unlockLevel = Number(s.unlock_level) || 1;
+      return { slotId: Number(s.slot_id), unlockLevel, unlocked: level >= unlockLevel };
+    }),
+    slotCount: slotCount(level),
     totalPortions,
     shelfMax: max,
     bonus: {

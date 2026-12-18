@@ -29,6 +29,11 @@ const online = ref(false);
 const buying = ref(false);
 const target = ref(null);
 const buyingCount = ref(1);
+const brokenIcons = ref({});
+
+function markBroken(shopId) {
+  brokenIcons.value = { ...brokenIcons.value, [shopId]: true };
+}
 
 function fmtNumber(value) {
   const num = Number(value);
@@ -246,7 +251,14 @@ onMounted(() => load(true));
         <div class="flex items-start justify-between gap-2">
           <div class="min-w-0">
             <div class="flex items-center gap-2">
-              <ChefHat class="h-4 w-4 shrink-0 text-accent" :stroke-width="1.8" />
+              <img
+                v-if="goods.icon && !brokenIcons[goods.shopId]"
+                :src="goods.icon"
+                :alt="goods.name"
+                class="h-10 w-10 shrink-0 object-contain"
+                @error="markBroken(goods.shopId)"
+              />
+              <ChefHat v-else class="h-4 w-4 shrink-0 text-accent" :stroke-width="1.8" />
               <span class="truncate font-display text-base font-bold">{{ goods.name }}</span>
             </div>
             <p class="mt-1 font-mono text-[0.625rem] text-muted-foreground">

@@ -14,17 +14,22 @@ const dexLib = require('./dex');
 const profileLib = require('./profile');
 
 /* ------------------------- 运行日志（内存，最多 300 条） ------------------------- */
-// 级别约定：normal 正常 / warn 警告 / fatal 致命
+// 级别：normal 成功 / info 信息 / skip 条件跳过 / warn 警告 / fatal 致命
 const LOG_LIMIT = 300;
+const LOG_LEVELS = new Set(['normal', 'info', 'skip', 'warn', 'fatal']);
 const logs = [];
 
 function pushLog(level, message, source = '') {
+  const text = String(message || '');
+  const hit = text.match(/^\[([^\]]{1,12})\]/);
   logs.push({
     id: `${Date.now()}-${logs.length}`,
     at: new Date().toISOString(),
-    level: level === 'fatal' || level === 'warn' ? level : 'normal',
-    message: String(message || ''),
+    level: LOG_LEVELS.has(level) ? level : 'normal',
+    message: text,
     source: source || '',
+    // 模块标签：优先取消息开头的 [模块]，否则退回来源
+    module: hit ? hit[1] : (source || ''),
   });
   if (logs.length > LOG_LIMIT) logs.splice(0, logs.length - LOG_LIMIT);
 }
@@ -278,6 +283,16 @@ async function socialRecords(id) {
   return withMenuSession(id, (session) => session.socialRecords());
 }
 
+/** 只读好友名片（CSFriendCard），不进入好友场景、不产生互动 */
+async function friendCard(uid, id) {
+  return withMenuSession(id, (session) => session.friendCard(uid));
+}
+
+/** 重新同步任务定义与任务状态 */
+async function refreshTasks(id) {
+  return withMenuSession(id, (session) => session.syncTasks());
+}
+
 /** 主动拉一次好友名单（CSFriendList.req → SCFriendListBatch.ntf） */
 async function refreshFriends(id) {
   return withMenuSession(id, (session) => session.requestFriendList());
@@ -291,6 +306,11 @@ async function stealExpose(uid, id) {
   return withMenuSession(id, (session) => session.stealExpose(uid));
 }
 
+/** 批量揭发：一次锁住场景，在好友场景之间直接切换（与客户端一致） */
+async function exposeMany(uids, id) {
+  return withMenuSession(id, (session) => session.exposeMany(uids));
+}
+
 async function mooch(uid, id) {
   return withMenuSession(id, (session) => session.mooch(uid));
 }
@@ -301,7 +321,11 @@ function shopView(id) {
   if (!owner) return { items: [], coupon: null, gold: null, gourmet: null, updatedAt: null };
   return {
     accountId: owner.id,
-    items: owner.shop || [],
+    // 商品图标：按交付道具 id 走 /item/<itemId>.png（缺失时前端回退成占位图标）
+    items: (owner.shop || []).map((g) => ({
+      ...g,
+      icon: g && g.itemId ? `/item/${g.itemId}.png` : '',
+    })),
     coupon: owner.coupon ?? null,
     gold: owner.gold ?? null,
     gourmet: owner.gourmet || { total: 0, byType: {} },
@@ -439,9 +463,12 @@ module.exports = {
   dexClaimAll,
   friendView,
   refreshFriends,
+  friendCard,
+  refreshTasks,
   socialRecords,
   stealStart,
   stealExpose,
+  exposeMany,
   mooch,
   shopView,
   refreshShop,

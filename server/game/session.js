@@ -1127,6 +1127,9 @@ class GameAccountSession {
     // 场景锁队列：_sceneTail 是队尾 Promise，_sceneKey 是当前锁住的场景
     this._sceneTail = null;
     this._sceneKey = null;
+    // 当前所在场景的 uid（自己餐厅 = 自己的 uid；null = 还没建立场景）
+    this.sceneUid = null;
+    this._avatarBeat = 0;
   }
 
   emit(level, message) {
@@ -1420,6 +1423,11 @@ class GameAccountSession {
     this.stats({ gold: player.resources[1] ?? null });
     this.emit('normal', `进入餐厅：${player.name || '未知角色'} Lv.${player.level ?? '?'}，金币 ${player.resources[1] ?? '?'}`);
 
+    // 客户端进游戏后固定先进入自己餐厅场景；没有「当前所在场景」后续偷师/揭发会被拒
+    this.sceneUid = null;
+    this.enterOwnScene()
+      .catch((err) => this.emit('warn', `[场景]进入自己餐厅失败：${err.message}`));
+
     // 进游戏后先请求好友名单：服务端收到 CSFriendList.req 才会推送 SCFriendListBatch.ntf
     this.requestFriendList(10000)
       .then((r) => {
@@ -1428,6 +1436,11 @@ class GameAccountSession {
       })
       .catch((err) => this.emit('warn', `[好友]同步失败：${err.message}`));
 
+    // 客户端进游戏后固定会拉一次任务定义与任务状态，缺了任务名/分组只能靠配置表兜底
+    this.syncTasks(10000)
+      .then((r) => this.emit('normal', `[任务]已同步任务定义 ${r.defs} 条、任务状态 ${r.states} 条`))
+      .catch((err) => this.emit('warn', `[任务]同步失败：${err.message}`));
+
     // 拉一次商城定义，供商城页面使用（失败不影响游戏会话）
     this.refreshShop().catch((err) => this.emit('warn', `商城数据获取失败：${err.message}`));
 
@@ -1435,6 +1448,19 @@ class GameAccountSession {
       if (!this.ws || this.ws.closed) return;
       try {
         this.ws.send(proto.patchReqId(this.templates.heartbeat, this.nextId()));
+        // 客户端在自己餐厅时每 20 秒发一次形象心跳；身处好友场景时不发
+        this._avatarBeat += 1;
+        if (this._avatarBeat % 4 === 0) {
+          const rec = store.find(this.id) || {};
+          const selfUid = String(rec.uid || '');
+          if (selfUid && (!this.sceneUid || this.sceneUid === selfUid)) {
+            const frame = proto.buildWithBody(
+              proto.withMethod(this.templates.shopBuy, 'CSRestAvatarHeartbeat.req'),
+              proto.serialize([{ field: 1, wire: 0, value: selfUid }]),
+            );
+            this.ws.send(proto.patchReqId(frame, this.nextId()));
+          }
+        }
       } catch {
         /* ignore */
       }
@@ -1456,6 +1482,77 @@ class GameAccountSession {
     const pushed = await ntfWait;
     const rec = store.find(this.id) || {};
     return { pushed: Boolean(pushed), friends: Array.isArray(rec.friends) ? rec.friends : [] };
+  }
+
+  /**
+   * 拉取任务定义与任务状态：客户端进游戏后固定会发 CSTaskDef.req / CSTaskList.req（空体）。
+   * 不主动请求就拿不到任务名与分组，成长任务会退化成配置表兜底。
+   */
+  async syncTasks(timeout = 8000) {
+    if (!this.ws || this.ws.closed) throw new Error('账号未连接游戏');
+    const out = { defs: 0, states: 0 };
+    try {
+      const defRes = await this.restCall('CSTaskDef.req', Buffer.alloc(0), 'CSTaskDef.res', timeout);
+      const defs = parseTaskDefs(defRes);
+      if (defs) {
+        store.patchRuntime(this.id, { taskDefs: defs, taskDefsAt: new Date().toISOString() });
+        out.defs = defs.length;
+      }
+    } catch (err) {
+      this.emit('warn', `[任务]任务定义同步失败：${err.message}`);
+    }
+    try {
+      const listRes = await this.restCall('CSTaskList.req', Buffer.alloc(0), 'CSTaskList.res', timeout);
+      const states = parseTaskStates(listRes, 1);
+      if (states) {
+        const rec = store.find(this.id) || {};
+        store.patchRuntime(this.id, {
+          taskStates: mergeTaskStates(rec.taskStates, states),
+          taskStatesAt: new Date().toISOString(),
+        });
+        out.states = states.length;
+      }
+    } catch (err) {
+      this.emit('warn', `[任务]任务状态同步失败：${err.message}`);
+    }
+    return out;
+  }
+
+  /**
+   * 只读好友名片：CSFriendCard.req {1: uid}。不进场景、不产生任何互动。
+   * 抓包实证回包：1 { 1 uid, 2 昵称, 4 餐厅等级, 5 星级, 6 经验, 9 装修档 }
+   */
+  async friendCard(uid, timeout = 8000) {
+    if (!this.ws || this.ws.closed) throw new Error('账号未连接游戏');
+    const target = String(uid || '');
+    if (!/^\d+$/.test(target)) throw new Error('缺少好友 uid');
+    const body = proto.serialize([{ field: 1, wire: 0, value: target }]);
+    const res = await this.restCall('CSFriendCard.req', body, 'CSFriendCard.res', timeout);
+    const fields = proto.parseFrame(res);
+    const card = fields.find((x) => x.field === 1 && x.children);
+    if (!card) throw new Error('好友名片回包为空');
+    const text = (n) => {
+      const c = card.children.find((x) => x.field === n && x.wire === 0);
+      return c && c.text != null ? String(c.text) : null;
+    };
+    const num = (n) => {
+      const v = text(n);
+      return v == null ? null : Number(v);
+    };
+    const nameField = card.children.find((x) => x.field === 2 && x.bytes);
+    const top = (n) => {
+      const c = fields.find((x) => x.field === n && x.wire === 0);
+      return c && c.text != null ? Number(c.text) : null;
+    };
+    return {
+      uid: text(1) || target,
+      name: nameField ? nameField.bytes.toString('utf8').trim() : '',
+      level: num(4),
+      star: num(5),
+      exp: num(6),
+      decorLevel: num(9),
+      flags: { f2: top(2), f5: top(5), f7: top(7), f8: top(8) },
+    };
   }
 
   /** 拉取商城商品定义与限购信息 */
@@ -2255,17 +2352,54 @@ class GameAccountSession {
   }
 
   /**
-   * 进入目标好友的餐厅场景。抓包实证（02:44:40）：客户端在偷师/揭发前
-   * 依次发 CSRestOfflineSceneEnter → CSRestAvatarEnter → CSRestPatView → CSFriendCard，
-   * 服务端据此记录「当前所在场景」，缺了这步会直接拒绝后续社交操作。
+   * 进入自己餐厅场景：CSRestAvatarEnter {1: 自己 uid, 2: 当前所在 uid（刚进游戏为 0）}。
+   * 客户端登录后固定先发这一帧；没有「当前所在场景」，后面进好友家偷师/揭发会被服务端拒绝。
+   */
+  async enterOwnScene() {
+    const record = store.find(this.id) || {};
+    const selfUid = String(record.uid || '');
+    if (!selfUid) return false;
+    const from = this.sceneUid || '0';
+    await this.restCall('CSRestAvatarEnter.req', proto.serialize([
+      { field: 1, wire: 0, value: selfUid },
+      { field: 2, wire: 0, value: from },
+    ]), 'CSRestAvatarEnter.res', 6000);
+    this.sceneUid = selfUid;
+    return true;
+  }
+
+  /**
+   * 进入目标好友的餐厅场景（抓包实证 2026-12-19 07:26:52 完整进入 / 07:27:03 场景切换）：
+   *  - 从自己餐厅进好友家：CSPlayerPublicGet(9 个 type) → CSRestOfflineSceneEnter{1:2}
+   *    → CSRestAvatarEnter{1:目标,2:当前所在} → CSRestPatView → CSFriendCard → 红点/大胃王提醒
+   *  - 已经在某个好友场景里换到另一个好友：CSPlayerPublicGet(9 个 type)
+   *    → CSRestAvatarEnter{1:目标,2:当前所在} → CSRestPatView → CSFriendCard（不再发 OfflineSceneEnter）
+   *  - CSRestAvatarEnter 的 field 2 必须是「当前所在场景的 uid」：写 0 或写错，
+   *    服务端不会把场景切过去，后续偷师/揭发一律被拒
+   * 关键帧失败直接抛错（旧实现把错误吞掉继续发偷师/揭发，等于在错误场景里操作）
    */
   async enterFriendScene(uid) {
     const record = store.find(this.id) || {};
     const target = String(uid);
     const selfUid = String(record.uid || '');
-    // 抓包实证（02:44:40 / 11:11:56 两次成功操作）：客户端进好友餐厅前
-    // 必先拉一次该好友的公开数据 CSPlayerPublicGet.req，参数里带 9 个 type。
-    // 少了这一步服务端会拒绝后续的偷师/揭发（原因码 7 / CSStealStart.res f1 非 1）。
+    const from = this.sceneUid || selfUid || '0';
+    const hop = Boolean(this.sceneUid && selfUid && this.sceneUid !== selfUid);
+    const diag = [];
+    const call = async (method, body, resMethod, timeout = 6000, required = false) => {
+      try {
+        const res = await this.restCall(method, body, resMethod, timeout);
+        const nums = proto.parseFrame(res).filter((x) => x.wire === 0)
+          .map((x) => `${x.field}:${x.text}`).join(',');
+        diag.push({ m: method, ok: true, fields: nums });
+        return true;
+      } catch (err) {
+        diag.push({ m: method, ok: false, err: err.message });
+        if (required) throw new Error(`进入好友场景失败（${method}）：${err.message}`);
+        return false;
+      }
+    };
+
+    // 客户端进好友餐厅前必先拉一次该好友的公开数据（9 个 type）
     const publicParams = proto.serialize([
       { field: 1, wire: 0, value: target },
       ...[1, 2, 3, 4, 5, 6, 7, 9, 10].map((t) => ({
@@ -2280,29 +2414,36 @@ class GameAccountSession {
       { field: 1, wire: 2, bytes: publicParams },
       { field: 2, wire: 2, bytes: Buffer.alloc(0) },
     ]);
-    const steps = [
-      ['CSPlayerPublicGet.req', publicBody, 'CSPlayerPublicGet.res'],
-      ['CSRestOfflineSceneEnter.req', proto.serialize([{ field: 1, wire: 0, value: 2 }]), 'CSRestOfflineSceneEnter.res'],
-      ['CSRestAvatarEnter.req', proto.serialize([
-        { field: 1, wire: 0, value: target },
-        { field: 2, wire: 0, value: selfUid },
-      ]), 'CSRestAvatarEnter.res'],
-      ['CSRestPatView.req', proto.serialize([{ field: 1, wire: 0, value: target }]), 'CSRestPatView.res'],
-      ['CSFriendCard.req', proto.serialize([{ field: 1, wire: 0, value: target }]), 'CSFriendCard.res'],
-    ];
-    const diag = [];
-    for (const [method, body, resMethod] of steps) {
-      try {
-        const res = await this.restCall(method, body, resMethod, 6000);
-        const nums = proto.parseFrame(res).filter((x) => x.wire === 0)
-          .map((x) => `${x.field}:${x.text}`).join(',');
-        diag.push({ m: method, ok: true, fields: nums });
-      } catch (err) {
-        diag.push({ m: method, ok: false, err: err.message });
-      }
+    await call('CSPlayerPublicGet.req', publicBody, 'CSPlayerPublicGet.res');
+
+    if (!hop) {
+      await call(
+        'CSRestOfflineSceneEnter.req',
+        proto.serialize([{ field: 1, wire: 0, value: 2 }]),
+        'CSRestOfflineSceneEnter.res',
+        6000,
+        true,
+      );
     }
-    // 进入好友餐厅页面的曝光埋点：两次成功帧都在场景进入后、操作前发
-    // PlayerClickFlow|1|0|<uid>（02:44:41.205 / 11:11:57.014）
+
+    await call('CSRestAvatarEnter.req', proto.serialize([
+      { field: 1, wire: 0, value: target },
+      { field: 2, wire: 0, value: from },
+    ]), 'CSRestAvatarEnter.res', 6000, true);
+
+    await call('CSRestPatView.req', proto.serialize([{ field: 1, wire: 0, value: target }]), 'CSRestPatView.res');
+    await call('CSFriendCard.req', proto.serialize([{ field: 1, wire: 0, value: target }]), 'CSFriendCard.res');
+
+    if (!hop) {
+      // 客户端进场景后固定拉的红点与大胃王提醒（失败不影响后续操作）
+      for (const type of [13, 6, 29]) {
+        await call('CSGetRedDotNew.req', proto.serialize([{ field: 1, wire: 0, value: type }]), 'CSGetRedDotNew.res', 4000);
+      }
+      await call('CSGetFoodieReminders.req', Buffer.alloc(0), 'CSGetFoodieReminders.res', 4000);
+    }
+
+    this.sceneUid = target;
+    // 进入好友餐厅页面的曝光埋点（抓包实证 PlayerClickFlow|1|0|<uid>）
     diag.push({ m: 'CSReportFlow.req(0)', ok: await this.reportClick(uid, 0) });
     return diag;
   }
@@ -2385,64 +2526,140 @@ class GameAccountSession {
     return { ok: true, slotId: Number(slotId), dishId: Number(dishId) };
   }
 
-  /** 离开好友场景：抓包实证 CSRestOfflineSceneLeave.req 空体，随后回到自己餐厅 */
+  /**
+   * 离开好友场景（抓包实证 07:27:17）：CSRestOfflineSceneLeave 空体
+   * → CSRestAvatarEnter {1: 自己 uid, 2: 离开前所在的 uid}。field 2 必须是刚才那个好友，
+   * 写 0 服务端不会把场景切回自己餐厅。
+   */
   async leaveFriendScene() {
+    const record = store.find(this.id) || {};
+    const selfUid = String(record.uid || '');
+    const from = this.sceneUid || '0';
     try {
       await this.restCall('CSRestOfflineSceneLeave.req', Buffer.alloc(0), 'CSRestOfflineSceneLeave.res', 6000);
-    } catch { /* 离场失败不阻断解锁 */ }
-    const record = store.find(this.id) || {};
+    } catch (err) {
+      this.emit('warn', `[场景]离开好友场景失败：${err.message}`);
+    }
+    if (!selfUid) return;
     try {
       await this.restCall('CSRestAvatarEnter.req', proto.serialize([
-        { field: 1, wire: 0, value: String(record.uid || '') },
-        { field: 2, wire: 0, value: 0 },
+        { field: 1, wire: 0, value: selfUid },
+        { field: 2, wire: 0, value: from },
       ]), 'CSRestAvatarEnter.res', 6000);
-    } catch { /* 回自己餐厅失败不阻断解锁 */ }
+      this.sceneUid = selfUid;
+    } catch (err) {
+      this.emit('warn', `[场景]回到自己餐厅失败：${err.message}`);
+    }
+  }
+
+  /** 正在潜伏 / 刚发起过偷师的菜品：同一道菜重复发起会被服务端拒绝 */
+  pendingStealSet(record) {
+    const now = Date.now();
+    const set = new Set();
+    for (const item of (Array.isArray(record.stealPending) ? record.stealPending : [])) {
+      const dishId = Number(item && item.dishId) || 0;
+      const until = Number(item && item.untilMs) || 0;
+      if (dishId && until > now) set.add(dishId);
+    }
+    return set;
+  }
+
+  markPendingSteal(dishIds, hours = 6) {
+    const record = store.find(this.id) || {};
+    const now = Date.now();
+    const map = new Map();
+    for (const item of (Array.isArray(record.stealPending) ? record.stealPending : [])) {
+      const dishId = Number(item && item.dishId) || 0;
+      if (dishId && Number(item.untilMs) > now) map.set(dishId, { dishId, untilMs: Number(item.untilMs) });
+    }
+    for (const id of dishIds || []) {
+      const dishId = Number(id) || 0;
+      if (dishId) map.set(dishId, { dishId, untilMs: now + hours * 3600000 });
+    }
+    store.patchRuntime(this.id, { stealPending: [...map.values()] });
   }
 
   /**
-   * 偷师：先问偷取台拿到 teachableDishes，取第一道菜直接发起（与客户端一致：
-   * 抓包里 CSStealDesk.res.dishes[0]=107001 → CSStealStart.req {1:hostUid,2:107001}）。
+   * 偷师（抓包实证 2026-12-19 07:26:54）：
+   *  1. 必须先进入该好友场景（enterFriendScene）
+   *  2. CSStealDesk.req {1: hostUid} → 可偷菜品列表（field 2 packed）
+   *  3. 只挑「自己还没学会」的菜：客户端实发 101021 正是列表里第一道未学会的菜；
+   *     旧实现固定取 dishes[0]（通常早就学会了），服务端直接拒绝 —— 这就是偷师一直失败的原因
+   *  4. CSStealStart.req {1: hostUid, 2: dishId} → res {1:1} + SCStealStartResult.ntf {3:1, 4:潜伏记录}
+   *  5. 被拒时换下一道候选菜重试（最多 3 次）
    */
   async stealStart(uid) {
     return this.withSceneLock(`friend:${uid}`, async () => {
       const scene = await this.enterFriendScene(uid);
       await this.reportClick(uid);
       const desk = await this.stealDesk(uid);
-      const dishId = desk.dishes.length ? Number(desk.dishes[0]) : 0;
-      const body = proto.serialize([
-        { field: 1, wire: 0, value: String(uid) },
-        { field: 2, wire: 0, value: dishId },
-      ]);
-      const ntfWait = this.ws.waitFor('SCStealStartResult.ntf', 8000).catch(() => null);
-      const res = await this.restCall('CSStealStart.req', body, 'CSStealStart.res', 12000);
-      // 抓包实证 CSStealStart.res {1:1} 才是发起成功；只看通知会把失败也当成潜伏成功
-      const resOk = (() => {
-        try {
-          const hit = proto.parseFrame(res).find((x) => x.field === 1 && x.wire === 0);
-          return hit ? Number(hit.text) === 1 : true;
-        } catch { return true; }
-      })();
-      const ntf = await ntfWait;
-      let failed = !resOk;
-      let reason = null;
-      let learned = 0;
-      if (ntf) {
-        const fields = proto.parseFrame(ntf);
-        const f = fields.find((x) => x.field === 2 && x.wire === 0);
-        const r = fields.find((x) => x.field === 3 && x.wire === 0);
-        failed = failed || Boolean(f && Number(f.text) === 1);
-        reason = r ? Number(r.text) : null;
-        const desk = fields.find((x) => x.field === 4 && x.children);
-        learned = desk ? desk.children.filter((c) => c.field === 12 && c.children).length : 0;
+      const record = store.find(this.id) || {};
+      const learned = new Set((record.learnedDishes || []).map(Number));
+      const pending = this.pendingStealSet(record);
+      const candidates = (desk.dishes || [])
+        .map(Number)
+        .filter((d) => d && !learned.has(d) && !pending.has(d));
+
+      if (!candidates.length) {
+        this.emit('warn', `[偷师好友]${uid}没有可偷的菜品（可偷 ${desk.dishes.length} 道，全部已学会或正在潜伏）`);
+        return {
+          ok: false, failed: true, dishId: 0, dishes: desk.dishes.length,
+          reason: 'no-candidate', scene,
+        };
       }
-      if (dishId && !failed) {
-        this.emit('normal', `[偷师好友]成功潜伏在${uid}家中。`);
-      } else if (dishId) {
-        this.emit('warn', `[偷师好友]潜入${uid}家中失败${reason != null ? `（原因码 ${reason}）` : ''}`);
-      } else {
-        this.emit('warn', `[偷师好友]${uid}当前没有可偷师的菜品`);
+
+      let last = null;
+      for (const dishId of candidates.slice(0, 3)) {
+        const ntfWait = this.ws.waitFor('SCStealStartResult.ntf', 8000).catch(() => null);
+        const body = proto.serialize([
+          { field: 1, wire: 0, value: String(uid) },
+          { field: 2, wire: 0, value: dishId },
+        ]);
+        const res = await this.restCall('CSStealStart.req', body, 'CSStealStart.res', 12000);
+        const resOk = (() => {
+          try {
+            const hit = proto.parseFrame(res).find((x) => x.field === 1 && x.wire === 0);
+            return hit ? Number(hit.text) === 1 : true;
+          } catch { return true; }
+        })();
+        const ntf = await ntfWait;
+        let reason = null;
+        let ntfOk = true;
+        let lurkDishes = [];
+        if (ntf) {
+          const fields = proto.parseFrame(ntf);
+          const errField = fields.find((x) => x.field === 2 && x.wire === 0);
+          const okField = fields.find((x) => x.field === 3 && x.wire === 0);
+          if (errField) {
+            ntfOk = false;
+            reason = Number(errField.text);
+          } else if (okField) {
+            ntfOk = Number(okField.text) === 1;
+            if (!ntfOk) reason = Number(okField.text);
+          }
+          const lurk = fields.find((x) => x.field === 4 && x.children);
+          if (lurk) {
+            lurkDishes = lurk.children
+              .filter((c) => c.field === 12 && c.children)
+              .map((c) => Number((c.children.find((k) => k.field === 1 && k.wire === 0) || {}).text) || 0)
+              .filter(Boolean);
+          }
+        }
+        const failed = !resOk || !ntfOk;
+        last = {
+          ok: !failed, dishId, failed, reason, dishes: desk.dishes.length,
+          learned: lurkDishes.length, lurkDishes, scene,
+        };
+        if (!failed) {
+          this.markPendingSteal(lurkDishes.length ? lurkDishes : [dishId]);
+          this.emit('normal', `[偷师好友]成功潜伏在${uid}家中，本次可偷 ${lurkDishes.length || 1} 道菜。`);
+          // 潜伏记录刚建立，客户端会停留在好友场景里；立刻离场有被服务端取消的风险
+          await new Promise((resolve) => setTimeout(resolve, 2000));
+          return last;
+        }
+        this.emit('warn', `[偷师好友]偷 ${dishId} 被拒绝${reason != null ? `（原因码 ${reason}）` : ''}，换下一道菜重试`);
       }
-      return { ok: !failed, dishId, failed, reason, dishes: desk.dishes.length, learned, scene };
+      return last || { ok: false, failed: true, dishId: 0, dishes: desk.dishes.length, scene };
     }, () => this.leaveFriendScene());
   }
 
@@ -2483,64 +2700,78 @@ class GameAccountSession {
   }
 
   /**
-   * 揭发：抓包里客户端发 {1:hostUid, 2:thiefUid=0}（整桌揭发），
-   * 结果走 SCStealExposeResult.ntf {2:hostUid, 4:reason, 5:hits[]{1 thiefUid,3 coin}, 6:coin}。
+   * 揭发（抓包实证 2026-12-19 07:26:55 / 07:27:04~07:27:09）：
+   *  - 必须身处目标好友场景；已经在好友场景里时只切场景（见 enterFriendScene）
+   *  - 客户端不查偷取台，直接发 CSStealExpose.req {1: hostUid, 2: 0}（整桌揭发）
+   *  - 成功判定：res {2:1} 且 SCStealExposeResult.ntf {4:1, 5:hits[], 6:coin}
    */
+  async exposeInScene(uid) {
+    const scene = await this.enterFriendScene(uid);
+    await this.reportClick(uid);
+    const ntfWait = this.ws.waitFor('SCStealExposeResult.ntf', 8000).catch(() => null);
+    const body = proto.serialize([
+      { field: 1, wire: 0, value: String(uid) },
+      { field: 2, wire: 0, value: 0 },
+    ]);
+    const res = await this.restCall('CSStealExpose.req', body, 'CSStealExpose.res', 12000);
+    const ntf = await ntfWait;
+    const resCode = (() => {
+      try {
+        const hit = proto.parseFrame(res).find((x) => x.field === 2 && x.wire === 0);
+        return hit ? Number(hit.text) : null;
+      } catch { return null; }
+    })();
+    let coin = 0;
+    let hits = 0;
+    let reason = null;
+    const caught = [];
+    if (ntf) {
+      const fields = proto.parseFrame(ntf);
+      const c = fields.find((x) => x.field === 6 && x.wire === 0);
+      coin = c ? Number(c.text) : 0;
+      const hitNodes = fields.filter((x) => x.field === 5 && x.children);
+      hits = hitNodes.length;
+      const r = fields.find((x) => x.field === 4 && x.wire === 0);
+      reason = r ? Number(r.text) : null;
+      for (const node of hitNodes) {
+        const thief = node.children.find((x) => x.field === 1 && x.wire === 0);
+        if (thief) caught.push(String(thief.text));
+      }
+    }
+    const accepted = resCode === 1;
+    const ok = accepted && Boolean(ntf) && reason === 1;
+    if (ok && hits) {
+      for (const target of caught) {
+        this.emit('normal', `[揭发好友]成功揭发了${target}`);
+      }
+    } else if (ok) {
+      this.emit('warn', `[揭发好友]${uid}餐厅里没有正在偷菜的好友`);
+    } else {
+      this.emit('warn', `[揭发好友]揭发${uid}未成功（受理码 ${resCode}，原因码 ${reason}）`);
+    }
+    return {
+      ok, accepted, resCode, ntf: Boolean(ntf), reason, coin, hits, caught, scene,
+    };
+  }
+
+  /** 单个好友揭发：进场景 → 揭发 → 离场 */
   async stealExpose(uid) {
-    return this.withSceneLock(`friend:${uid}`, async () => {
-      const scene = await this.enterFriendScene(uid);
-      await this.reportClick(uid);
-      const desk = await this.stealDesk(uid);
-      const stays = desk.stays.filter((s) => String(s.hostUid) === String(uid));
-      // 抓包实证：客户端发 {1:hostUid, 2:0} 整桌揭发；传具体 thiefUid 服务端不认，hits 永远是 0
-      const thief = '0';
-      const body = proto.serialize([
-        { field: 1, wire: 0, value: String(uid) },
-        { field: 2, wire: 0, value: 0 },
-      ]);
-      const ntfWait = this.ws.waitFor('SCStealExposeResult.ntf', 8000).catch(() => null);
-      const res = await this.restCall('CSStealExpose.req', body, 'CSStealExpose.res', 12000);
-      const ntf = await ntfWait;
-      const resCode = (() => {
+    return this.withSceneLock(`friend:${uid}`, async () => this.exposeInScene(uid), () => this.leaveFriendScene());
+  }
+
+  /** 批量揭发：和客户端一样在好友场景之间直接切换，不逐个离场 */
+  async exposeMany(uids) {
+    const list = (uids || []).map(String).filter(Boolean);
+    return this.withSceneLock('friend:batch', async () => {
+      const results = [];
+      for (const uid of list) {
         try {
-          const hit = proto.parseFrame(res).find((x) => x.field === 2 && x.wire === 0);
-          return hit ? Number(hit.text) : null;
-        } catch { return null; }
-      })();
-      let coin = 0;
-      let hits = 0;
-      let reason = null;
-      if (ntf) {
-        const fields = proto.parseFrame(ntf);
-        const c = fields.find((x) => x.field === 6 && x.wire === 0);
-        coin = c ? Number(c.text) : 0;
-        hits = fields.filter((x) => x.field === 5 && x.children).length;
-        const r = fields.find((x) => x.field === 4 && x.wire === 0);
-        // 抓包实证：f4=1 才是成功（同时带 f5 hits / f6 coin），其它值是服务端拒绝原因码
-        reason = r ? Number(r.text) : null;
-      }
-      if (hits) {
-        const caught = [];
-        if (ntf) {
-          try {
-            for (const node of proto.parseFrame(ntf).filter((x) => x.field === 5 && x.children)) {
-              const thiefField = node.children.find((x) => x.field === 1 && x.wire === 0);
-              if (thiefField) caught.push(String(thiefField.text));
-            }
-          } catch { /* ignore */ }
+          results.push({ uid, ...(await this.exposeInScene(uid)) });
+        } catch (err) {
+          results.push({ uid, ok: false, error: err.message });
         }
-        const targets = caught.length ? caught : [String(uid)];
-        for (const target of targets) {
-          this.emit('normal', `[揭发好友]成功揭发了${target}`);
-        }
-      } else {
-        this.emit('warn', `[揭发好友]${uid}餐厅里没有正在偷菜的好友`);
       }
-      return {
-        ok: reason == null || reason === 1, thiefUid: thief, coin, hits, stayCount: stays.length,
-        resCode, ntf: Boolean(ntf), reason, scene,
-        stays: stays.slice(0, 3).map((s) => ({ hostUid: s.hostUid, thiefUid: s.thiefUid })),
-      };
+      return results;
     }, () => this.leaveFriendScene());
   }
 

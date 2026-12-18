@@ -1,7 +1,7 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue';
 import {
-  ChefHat, Utensils, TrendingUp, Sparkles, X, RefreshCw, CircleAlert,
+  ChefHat, Utensils, TrendingUp, Sparkles, X, RefreshCw, CircleAlert, Lock,
 } from '@lucide/vue';
 import Button from '../components/ui/Button.vue';
 import Modal from '../components/ui/Modal.vue';
@@ -18,6 +18,8 @@ const dish = ref({
   bonus: null, hourly: null, remainMs: null, rateSource: 'config',
   sources: { portions: 'reply', bonus: 'config', rate: 'config' },
   dishes: [],
+  slotDefs: [],
+  slotCount: 0,
 });
 const loading = ref(false);
 const busy = ref('');
@@ -69,13 +71,24 @@ function fmtNumber(value) {
 const dishSlots = computed(() => {
   const list = dish.value.slots || [];
   const max = Number(dish.value.shelfMax) || 5500;
-  const total = Math.max(3, list.length);
-  const rows = [];
-  for (let slotId = 1; slotId <= total; slotId += 1) {
-    const hit = list.find((x) => Number(x.slotId) === slotId);
-    rows.push(hit || { slotId, dishId: 0, name: '', count: 0, max, icon: '' });
+  const defs = dish.value.slotDefs || [];
+  const ids = defs.length ? defs.map((d) => Number(d.slotId)) : [1, 2, 3];
+  for (const item of list) {
+    const id = Number(item.slotId);
+    if (!ids.includes(id)) ids.push(id);
   }
-  return rows;
+  ids.sort((a, b) => a - b);
+  return ids.map((slotId) => {
+    const hit = list.find((x) => Number(x.slotId) === slotId);
+    const def = defs.find((d) => Number(d.slotId) === slotId);
+    return {
+      ...(hit || { slotId, dishId: 0, name: '', count: 0, max, icon: '' }),
+      slotId,
+      // 未达解锁等级的槽位一律锁定，避免让人以为可以上架
+      unlocked: def ? Boolean(def.unlocked) : true,
+      unlockLevel: def ? Number(def.unlockLevel) || 1 : 1,
+    };
+  });
 });
 
 const unlockedDishes = computed(() => (dish.value.dishes || []).filter((d) => d.unlocked));
@@ -141,7 +154,7 @@ const gaps = computed(() => {
 });
 
 function askAuto() {
-  const emptySlots = dishSlots.value.filter((s) => !s.dishId).length;
+  const emptySlots = dishSlots.value.filter((s) => s.unlocked && !s.dishId).length;
   const list = gaps.value;
   if (!list.length && !emptySlots) {
     emit('toast', { message: '所有槽位都已是满库存，无需自动添加' });
@@ -230,38 +243,59 @@ onMounted(() => load(false));
           </span>
         </div>
 
-        <div class="mt-3 grid flex-1 grid-cols-3 gap-3">
-          <div v-for="slot in dishSlots" :key="slot.slotId" class="flex flex-col">
-            <div class="relative">
-              <div class="grid aspect-square w-full place-items-center overflow-hidden border border-border bg-card">
-                <img
-                  v-if="slot.dishId && !brokenIcons[slot.dishId]"
-                  :src="iconSrc(slot.dishId)"
-                  :alt="slot.name"
-                  class="h-full w-full object-cover"
-                  @error="markBroken(slot.dishId)"
-                />
-                <span v-else-if="slot.dishId" :class="dishTint(slot.dishId)" class="grid h-full w-full place-items-center">
-                  <span class="text-xl font-bold text-foreground/70">{{ (slot.name || '?').slice(0, 1) }}</span>
-                </span>
-                <span v-else class="font-mono text-[0.625rem] text-muted-foreground">空</span>
-              </div>
-              <button
-                v-if="slot.dishId"
-                type="button"
-                class="absolute -right-1.5 -top-1.5 grid h-5 w-5 place-items-center rounded-full border border-border bg-card text-muted-foreground transition-colors hover:border-destructive hover:text-destructive disabled:opacity-40"
-                :disabled="!canOperate"
-                :aria-label="`移除 ${slot.name}`"
-                @click="askRemove(slot)"
-              >
-                <X class="h-3 w-3" :stroke-width="2.4" />
-              </button>
+        <div class="mt-3 flex flex-1 flex-col gap-2">
+          <div
+            v-for="slot in dishSlots"
+            :key="slot.slotId"
+            class="flex items-center gap-3 border border-border bg-card px-3 py-2.5"
+            :class="slot.unlocked ? '' : 'opacity-60'"
+          >
+            <div class="grid h-14 w-14 shrink-0 place-items-center overflow-hidden border border-border bg-muted/40">
+              <img
+                v-if="slot.dishId && !brokenIcons[slot.dishId]"
+                :src="iconSrc(slot.dishId)"
+                :alt="slot.name"
+                class="h-full w-full object-cover"
+                @error="markBroken(slot.dishId)"
+              />
+              <span v-else-if="slot.dishId" :class="dishTint(slot.dishId)" class="grid h-full w-full place-items-center">
+                <span class="text-lg font-bold text-foreground/70">{{ (slot.name || '?').slice(0, 1) }}</span>
+              </span>
+              <Lock v-else-if="!slot.unlocked" class="h-4 w-4 text-muted-foreground" :stroke-width="2" />
+              <span v-else class="font-mono text-[0.625rem] text-muted-foreground">空</span>
             </div>
-            <p class="mt-1.5 truncate text-center text-[0.6875rem] font-medium">{{ slot.dishId ? slot.name : '—' }}</p>
-            <p class="text-center font-mono text-[0.625rem] tabular-nums text-muted-foreground">
-              <span class="font-bold text-foreground">{{ fmtNumber(slot.count) }}</span>
-              / {{ fmtNumber(slot.max || dish.shelfMax) }}
-            </p>
+
+            <div class="min-w-0 flex-1">
+              <p class="truncate text-sm font-bold">
+                {{ slot.dishId ? slot.name : (slot.unlocked ? '未上架菜品' : '槽位未解锁') }}
+              </p>
+              <p class="mt-0.5 font-mono text-[0.625rem] text-muted-foreground">
+                档位 {{ slot.slotId }} · 库存
+                <span class="font-bold text-foreground tabular-nums">{{ fmtNumber(slot.count) }}</span>
+                / {{ fmtNumber(slot.max || dish.shelfMax) }}
+              </p>
+              <span
+                v-if="!slot.unlocked"
+                class="mt-1 inline-flex items-center gap-1 border border-border px-1.5 py-0.5 font-mono text-[0.5625rem] text-muted-foreground"
+              >
+                <Lock class="h-2.5 w-2.5" :stroke-width="2" /> 餐厅 Lv.{{ slot.unlockLevel }} 解锁
+              </span>
+              <span
+                v-else-if="slot.dishId"
+                class="mt-1 inline-flex items-center gap-1 border border-emerald-500/60 px-1.5 py-0.5 font-mono text-[0.5625rem] text-emerald-600"
+              >{{ slot.count > 0 ? '供应中' : '已售罄' }}</span>
+            </div>
+
+            <button
+              v-if="slot.dishId && slot.unlocked"
+              type="button"
+              class="grid h-7 w-7 shrink-0 place-items-center rounded-full border border-border bg-card text-muted-foreground transition-colors hover:border-destructive hover:text-destructive disabled:opacity-40"
+              :disabled="!canOperate"
+              :aria-label="`移除 ${slot.name}`"
+              @click="askRemove(slot)"
+            >
+              <X class="h-3.5 w-3.5" :stroke-width="2.4" />
+            </button>
           </div>
         </div>
 

@@ -17,6 +17,7 @@ const PROJECT_ROOT = path.join(__dirname, '..');
 const CAIPU_DIR = path.join(PROJECT_ROOT, 'picture', 'caipu');
 const PET_DIR = path.join(path.dirname(CAIPU_DIR), 'pet');
 const DEX_DIR = path.join(path.dirname(CAIPU_DIR), 'dex');
+const ITEM_DIR = path.join(PROJECT_ROOT, 'picture', 'item');
 const WEB_DIR = fs.existsSync(DIST_DIR) ? DIST_DIR : WEB_ROOT;
 
 const MIME = {
@@ -76,6 +77,11 @@ function servePet(req, res, pathname) {
 /** 菜谱图标：/caipu/<dishId>.png → picture/caipu/ */
 function serveCaipu(req, res, pathname) {
   return servePicture(req, res, pathname, '/caipu/', CAIPU_DIR);
+}
+
+/** 道具图标：/item/<itemId>.png → picture/item/ */
+function serveItem(req, res, pathname) {
+  return servePicture(req, res, pathname, '/item/', ITEM_DIR);
 }
 
 function servePicture(req, res, pathname, prefix, dir) {
@@ -171,6 +177,8 @@ const routes = [
   ['POST', '/api/game/profile/share-claim', (req, body) => api.gameProfileAction(req, body, 'share-claim')],
   ['GET', '/api/game/friends', api.gameFriends],
   ['POST', '/api/game/friends/refresh', api.gameFriendRefresh],
+  ['GET', '/api/game/friend/card', api.gameFriendCard],
+  ['POST', '/api/game/tasks/refresh', api.gameTasksRefresh],
   ['POST', '/api/game/friends/records', api.gameFriendRecords],
   ['POST', '/api/game/friend/steal', api.gameFriendSteal],
   ['POST', '/api/game/friend/expose', api.gameFriendExpose],
@@ -219,6 +227,7 @@ async function handleRequest(req, res) {
   if (pathname.startsWith('/caipu/')) return serveCaipu(req, res, pathname);
   if (pathname.startsWith('/pet/')) return servePet(req, res, pathname);
   if (pathname.startsWith('/dex/')) return serveDex(req, res, pathname);
+  if (pathname.startsWith('/item/')) return serveItem(req, res, pathname);
 
   return serveStatic(req, res, pathname);
 }

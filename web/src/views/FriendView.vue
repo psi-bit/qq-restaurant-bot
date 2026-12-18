@@ -1,9 +1,10 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue';
 import {
-  Users, History, Search, RefreshCw, CircleAlert, Sparkles, Flag, ArrowUpDown, Utensils,
+  Users, History, Search, RefreshCw, CircleAlert, Sparkles, Flag, ArrowUpDown, Utensils, Info,
 } from '@lucide/vue';
 import Button from '../components/ui/Button.vue';
+import Modal from '../components/ui/Modal.vue';
 import { api } from '../api';
 
 defineProps({
@@ -23,6 +24,8 @@ const busy = ref('');
 const online = ref(false);
 const query = ref('');
 const sort = ref('action');
+const detail = ref(null);
+const detailLoading = ref(false);
 
 // 可操作状态优先：偷师+揭发都能 > 只能一项 > 都不可；同档按餐厅等级降序
 const SORTS = [
@@ -101,6 +104,20 @@ const expose = (f) => post('/api/game/friend/expose', { uid: f.uid }, `已揭发
 const mooch = (f) => post('/api/game/friend/mooch', { uid: f.uid }, `已去「${f.name}」餐厅蹭饭`).then((ok) => ok && load());
 const refreshRecords = () => post('/api/game/friends/records', {}, '访问记录已刷新').then((ok) => ok && load());
 const refreshFriends = () => post('/api/game/friends/refresh', {}, '好友名单已同步');
+
+/** 好友详情：只读 CSFriendCard，不进好友场景、不产生互动 */
+async function openDetail(f) {
+  if (detailLoading.value) return;
+  detailLoading.value = true;
+  detail.value = { friend: f, card: null, loading: true, error: '' };
+  const { status, data } = await api(`/api/game/friend/card?uid=${encodeURIComponent(f.uid)}`, { auth: true });
+  detailLoading.value = false;
+  if (status === 200 && data.ok) {
+    detail.value = { friend: data.friend || f, card: data.card, loading: false, error: '' };
+    return;
+  }
+  detail.value = { friend: f, card: null, loading: false, error: data.message || '读取好友详情失败' };
+}
 
 function switchTab(id) {
   tab.value = id;
@@ -226,6 +243,15 @@ onMounted(() => load(false));
         <div class="flex shrink-0 gap-2">
           <button
             type="button"
+            class="flex items-center gap-1 border border-border bg-card px-2.5 py-1.5 text-[0.6875rem] font-semibold transition-colors hover:bg-muted disabled:opacity-45"
+            :disabled="detailLoading"
+            title="查看好友详情"
+            @click="openDetail(f)"
+          >
+            <Info class="h-3 w-3" :stroke-width="2" /> 详情
+          </button>
+          <button
+            type="button"
             class="flex items-center gap-1 border border-lime-300 bg-lime-100 px-2.5 py-1.5 text-[0.6875rem] font-semibold text-black transition-colors hover:bg-lime-200 disabled:opacity-45"
             :disabled="!canOperate || !f.canSteal"
             :title="f.canSteal ? '从该好友偷师' : '该好友当前不可偷师'"
@@ -298,5 +324,81 @@ onMounted(() => load(false));
         </span>
       </div>
     </div>
+
+    <!-- 好友详情：只读 CSFriendCard -->
+    <Modal
+      :open="Boolean(detail)"
+      title="好友详情"
+      :subtitle="detail && detail.friend ? detail.friend.name : ''"
+      width="max-w-md"
+      @close="detail = null"
+    >
+      <div v-if="detail" class="space-y-3">
+        <div class="flex items-center gap-3">
+          <img
+            v-if="detail.friend && detail.friend.avatar"
+            :src="detail.friend.avatar"
+            :alt="detail.friend.name"
+            class="h-12 w-12 shrink-0 border border-border object-cover"
+            referrerpolicy="no-referrer"
+            @error="$event.target.style.display = 'none'"
+          />
+          <span v-else class="grid h-12 w-12 shrink-0 place-items-center border border-border bg-muted font-display text-sm font-bold text-muted-foreground">
+            {{ ((detail.friend && detail.friend.name) || '?').slice(0, 1) }}
+          </span>
+          <div class="min-w-0">
+            <p class="truncate text-sm font-bold">{{ (detail.card && detail.card.name) || (detail.friend && detail.friend.name) || '—' }}</p>
+            <p class="font-mono text-[0.625rem] text-muted-foreground">UID {{ (detail.card && detail.card.uid) || (detail.friend && detail.friend.uid) || '—' }}</p>
+          </div>
+        </div>
+
+        <p v-if="detail.loading" class="text-xs text-muted-foreground">正在向游戏读取好友名片…</p>
+        <p v-else-if="detail.error" class="text-xs text-destructive">{{ detail.error }}</p>
+
+        <dl v-else class="grid grid-cols-2 gap-x-4 gap-y-2 text-xs">
+          <div class="flex items-center justify-between border-b border-border/60 pb-1">
+            <dt class="text-muted-foreground">餐厅等级</dt>
+            <dd class="font-mono font-bold">{{ detail.card && detail.card.level != null ? 'LV.' + detail.card.level : '—' }}</dd>
+          </div>
+          <div class="flex items-center justify-between border-b border-border/60 pb-1">
+            <dt class="text-muted-foreground">星级</dt>
+            <dd class="font-mono font-bold">{{ detail.card && detail.card.star != null ? detail.card.star + ' 星' : '—' }}</dd>
+          </div>
+          <div class="flex items-center justify-between border-b border-border/60 pb-1">
+            <dt class="text-muted-foreground">装修档</dt>
+            <dd class="font-mono font-bold">{{ detail.card && detail.card.decorLevel != null ? 'D' + detail.card.decorLevel : '—' }}</dd>
+          </div>
+          <div class="flex items-center justify-between border-b border-border/60 pb-1">
+            <dt class="text-muted-foreground">好友关系</dt>
+            <dd class="font-bold">好友</dd>
+          </div>
+          <div class="flex items-center justify-between border-b border-border/60 pb-1">
+            <dt class="text-muted-foreground">可拜访互动</dt>
+            <dd class="font-bold">{{ online ? '是' : '否（账号离线）' }}</dd>
+          </div>
+          <div class="flex items-center justify-between border-b border-border/60 pb-1">
+            <dt class="text-muted-foreground">可偷师 / 可揭发</dt>
+            <dd class="font-bold">
+              {{ detail.friend && detail.friend.canSteal ? '是' : '否' }} / {{ detail.friend && detail.friend.canExpose ? '是' : '否' }}
+            </dd>
+          </div>
+          <div class="flex items-center justify-between border-b border-border/60 pb-1">
+            <dt class="text-muted-foreground">可蹭饭</dt>
+            <dd class="font-bold">{{ detail.friend && detail.friend.canMooch ? '是' : '否' }}</dd>
+          </div>
+          <div class="flex items-center justify-between border-b border-border/60 pb-1">
+            <dt class="text-muted-foreground">可雇佣</dt>
+            <dd class="font-bold">{{ detail.friend && detail.friend.canHire ? '是' : '否' }}</dd>
+          </div>
+        </dl>
+
+        <p class="text-[0.6875rem] leading-relaxed text-muted-foreground">
+          详情通过只读 CSFriendCard 读取，不进入好友餐厅，也不会产生任何互动。
+        </p>
+      </div>
+      <template #footer>
+        <Button variant="ghost" size="sm" @click="detail = null">关闭</Button>
+      </template>
+    </Modal>
   </section>
 </template>
