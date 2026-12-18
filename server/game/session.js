@@ -492,10 +492,20 @@ function mergeDexFamilies(oldList, incoming) {
   return [...map.values()].sort((a, b) => a.familyId - b.familyId);
 }
 
+/** 好友条目字段 → 属性名：增量合并时只覆盖本次推送实际带到的字段 */
+const FRIEND_PROP_FIELDS = {
+  name: 3, avatar: 4, level: 6, star: 10, remark: 11,
+  likedToday: 12, canSteal: 13, canExpose: 14, canHire: 15,
+  heat: 16, exp: 17, familyId: 18, levelRank: 19, hasSignatureDish: 20,
+  moochOpenMs: 8, startExposeMs: 21, endExposeMs: 22,
+  startStealMs: 23, startHireTm: 25, inWhitelist: 26,
+};
+
 function parseFriendBatch(buf) {
   let fields;
   try { fields = proto.parseFrame(buf); } catch { return null; }
-  const fmt = (f, uidField, nameField, lvField) => {
+  const fmt = (f) => {
+    const present = new Set(f.children.map((c) => c.field));
     const node = (n) => f.children.find((x) => x.field === n && x.wire === 0) || null;
     const num = (n) => {
       const hit = node(n);
@@ -506,11 +516,11 @@ function parseFriendBatch(buf) {
       const hit = f.children.find((x) => x.field === n && x.bytes);
       return hit ? hit.bytes.toString('utf8').trim() : '';
     };
-    return {
-      uid: (node(uidField) || {}).text || '0',
-      name: str(nameField),
+    const out = {
+      uid: (node(1) || {}).text || '0',
+      name: str(3),
       avatar: str(4),
-      level: num(lvField),
+      level: num(6),
       star: num(10),
       remark: str(11),
       likedToday: flag(12),
@@ -529,12 +539,42 @@ function parseFriendBatch(buf) {
       startHireTm: num(25),
       inWhitelist: flag(26),
     };
+    Object.defineProperty(out, '__fields', { value: present, enumerable: false });
+    return out;
   };
-  const friends = fields.filter((f) => f.field === 6 && f.children).map((f) => fmt(f, 1, 3, 6));
+  // SCFriendListBatch.ntf 的好友在 field 6；SCFriendDataChanged.ntf 在 field 3
+  const rowField = fields.some((f) => f.field === 6 && f.children)
+    ? 6
+    : (fields.some((f) => f.field === 3 && f.children) ? 3 : 0);
+  const friends = rowField
+    ? fields.filter((f) => f.field === rowField && f.children).map(fmt)
+    : [];
   const selfField = fields.find((f) => f.field === 10 && f.children);
-  const self = selfField ? fmt(selfField, 1, 3, 6) : null;
+  const self = selfField ? fmt(selfField) : null;
   if (!friends.length && !self) return null;
   return { friends, self };
+}
+
+/** 增量合并好友条目：按 uid 覆盖，只覆盖本次推送确实出现的字段（避免缺省 0 把雇佣时间等抹掉） */
+function mergeFriendBatch(oldList, incoming) {
+  const map = new Map((Array.isArray(oldList) ? oldList : []).map((f) => [String(f.uid), f]));
+  for (const item of incoming || []) {
+    const uid = String((item && item.uid) || '0');
+    if (!uid || uid === '0') continue;
+    const prev = map.get(uid) || {};
+    const next = { ...prev };
+    const fields = item.__fields;
+    if (!fields) {
+      Object.assign(next, item);
+    } else {
+      for (const [prop, fieldNo] of Object.entries(FRIEND_PROP_FIELDS)) {
+        if (fields.has(fieldNo)) next[prop] = item[prop];
+      }
+    }
+    next.uid = uid;
+    map.set(uid, next);
+  }
+  return [...map.values()];
 }
 
 /** protobuf packed repeated varint → 数值数组 */
@@ -1273,11 +1313,20 @@ class GameAccountSession {
         }
       }
 
-      // 好友名单：服务端在进游戏后单独推送，员工名/等级/星级都靠它
-      if (text.includes('SCFriendListBatch.ntf') || text.includes('SCFriendDataChanged.ntf')) {
+      // 好友名单：进游戏后请求 CSFriendList 才会推送 SCFriendListBatch.ntf；之后变更走 SCFriendDataChanged.ntf
+      if (text.includes('SCFriendListBatch.ntf')) {
         const batch = parseFriendBatch(msg.data);
         if (batch) {
           store.patchRuntime(this.id, { friends: batch.friends, friendsAt: new Date().toISOString() });
+        }
+      } else if (text.includes('SCFriendDataChanged.ntf')) {
+        const batch = parseFriendBatch(msg.data);
+        if (batch) {
+          const rec = store.find(this.id) || {};
+          store.patchRuntime(this.id, {
+            friends: mergeFriendBatch(rec.friends, batch.friends),
+            friendsAt: new Date().toISOString(),
+          });
         }
       }
 
@@ -1371,6 +1420,14 @@ class GameAccountSession {
     this.stats({ gold: player.resources[1] ?? null });
     this.emit('normal', `进入餐厅：${player.name || '未知角色'} Lv.${player.level ?? '?'}，金币 ${player.resources[1] ?? '?'}`);
 
+    // 进游戏后先请求好友名单：服务端收到 CSFriendList.req 才会推送 SCFriendListBatch.ntf
+    this.requestFriendList(10000)
+      .then((r) => {
+        if (r.pushed) this.emit('normal', `[好友]好友名单已同步（${r.friends.length} 位）`);
+        else this.emit('warn', '[好友]等待好友名单推送超时');
+      })
+      .catch((err) => this.emit('warn', `[好友]同步失败：${err.message}`));
+
     // 拉一次商城定义，供商城页面使用（失败不影响游戏会话）
     this.refreshShop().catch((err) => this.emit('warn', `商城数据获取失败：${err.message}`));
 
@@ -1382,6 +1439,23 @@ class GameAccountSession {
         /* ignore */
       }
     }, HEARTBEAT_MS);
+  }
+
+  /**
+   * 拉取好友名单：CSFriendList.req {2: 0} → CSFriendList.res，随后服务端推送 SCFriendListBatch.ntf。
+   * 名单解析在 ws.onMessage 里统一写入运行时，这里等到推送帧到达即可（或超时返回）。
+   */
+  async requestFriendList(timeout = 8000) {
+    if (!this.ws || this.ws.closed) throw new Error('账号未连接游戏');
+    const base = this.templates.shopBuy;
+    if (!base) throw new Error('缺少请求模板，请重新抓包');
+    const ntfWait = this.ws.waitFor('SCFriendListBatch.ntf', timeout).catch(() => null);
+    const body = proto.serialize([{ field: 2, wire: 0, value: 0 }]);
+    const frame = proto.buildWithBody(proto.withMethod(base, 'CSFriendList.req'), body);
+    this.ws.send(proto.patchReqId(frame, this.nextId()));
+    const pushed = await ntfWait;
+    const rec = store.find(this.id) || {};
+    return { pushed: Boolean(pushed), friends: Array.isArray(rec.friends) ? rec.friends : [] };
   }
 
   /** 拉取商城商品定义与限购信息 */
@@ -2584,7 +2658,7 @@ class GameAccountSession {
 }
 
 module.exports = { GameAccountSession, loadTemplates, buildGetAccountFrame, parseGetAccountRes, parsePkgHead, buildLoginFrame, parseLoginRes, buildUrl, waitGatewayPass, parsePlayer, parseItemUse, summarizeItemUse, formatUseLog, parseShopDefs, parseShopStates, parseShopBuy,
-  packedVarints, parseOperateRes, parseRestOperateState, parseMenuReply, parseStaffList, parseStaffDelta, parseFriendBatch,
+  packedVarints, parseOperateRes, parseRestOperateState, parseMenuReply, parseStaffList, parseStaffDelta, parseFriendBatch, mergeFriendBatch,
   parsePetState, parsePetRecords, parseSocialRecords, parseStealDesk,
   menuFillLog, fmtDateTime, fmtRemain,
   parseDexChanged, dexStageClaimed, dexMarkClaimed, mergeDexFamilies,

@@ -100,6 +100,7 @@ const steal = (f) => post('/api/game/friend/steal', { uid: f.uid }, `已对「${
 const expose = (f) => post('/api/game/friend/expose', { uid: f.uid }, `已揭发「${f.name}」餐厅`);
 const mooch = (f) => post('/api/game/friend/mooch', { uid: f.uid }, `已去「${f.name}」餐厅蹭饭`).then((ok) => ok && load());
 const refreshRecords = () => post('/api/game/friends/records', {}, '访问记录已刷新').then((ok) => ok && load());
+const refreshFriends = () => post('/api/game/friends/refresh', {}, '好友名单已同步');
 
 function switchTab(id) {
   tab.value = id;
@@ -144,8 +145,8 @@ onMounted(() => load(false));
         <Button v-if="tab === 'records'" size="sm" variant="outline" :disabled="!canOperate" @click="refreshRecords">
           <RefreshCw class="h-3 w-3" :stroke-width="2" /> 刷新记录
         </Button>
-        <Button v-else size="sm" variant="outline" :disabled="loading" @click="load(false)">
-          <RefreshCw class="h-3 w-3" :stroke-width="2" :class="loading ? 'animate-spin' : ''" /> 刷新
+        <Button v-else size="sm" variant="outline" :disabled="loading || Boolean(busy)" @click="canOperate ? refreshFriends() : load(false)">
+          <RefreshCw class="h-3 w-3" :stroke-width="2" :class="loading || busy ? 'animate-spin' : ''" /> 刷新
         </Button>
       </div>
     </header>

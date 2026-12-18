@@ -80,6 +80,14 @@ async function load(silent = true) {
   if (resRes.status === 200 && resRes.data.ok) online.value = resRes.data.status === 'online';
 }
 
+async function refreshAll() {
+  // 人才市场/雇员室的好友名与雇佣状态来自好友名单，在线时先向游戏重拉一次再读视图
+  if (online.value && !busy.value) {
+    await api('/api/game/friends/refresh', { method: 'POST', body: {}, auth: true });
+  }
+  await load(false);
+}
+
 const filteredMarket = computed(() => {
   const q = query.value.trim().toLowerCase();
   const list = (view.value.market || []).filter((m) => !q || String(m.name || '').toLowerCase().includes(q));
@@ -241,7 +249,7 @@ onMounted(() => load(false));
         >
           <CalendarClock class="h-3 w-3" :stroke-width="2" /> 一键续约
         </Button>
-        <Button size="sm" variant="outline" :disabled="loading" @click="load(false)">
+        <Button size="sm" variant="outline" :disabled="loading" @click="refreshAll">
           <RefreshCw class="h-3 w-3" :stroke-width="2" :class="loading ? 'animate-spin' : ''" /> 刷新
         </Button>
       </div>

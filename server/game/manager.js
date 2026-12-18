@@ -278,6 +278,11 @@ async function socialRecords(id) {
   return withMenuSession(id, (session) => session.socialRecords());
 }
 
+/** 主动拉一次好友名单（CSFriendList.req → SCFriendListBatch.ntf） */
+async function refreshFriends(id) {
+  return withMenuSession(id, (session) => session.requestFriendList());
+}
+
 async function stealStart(uid, id) {
   return withMenuSession(id, (session) => session.stealStart(uid));
 }
@@ -433,6 +438,7 @@ module.exports = {
   dexClaim,
   dexClaimAll,
   friendView,
+  refreshFriends,
   socialRecords,
   stealStart,
   stealExpose,

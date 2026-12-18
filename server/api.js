@@ -1572,6 +1572,25 @@ async function gameFriends(req) {
   return json(200, { ok: true, ...view });
 }
 
+/** 主动向游戏重新拉取好友名单，并返回最新视图（好友页/员工页共用） */
+async function gameFriendRefresh(req) {
+  const guard = gameGuard(req);
+  if (guard.error) return guard.error;
+  try {
+    const result = await manager.refreshFriends(guard.record.id);
+    return json(200, {
+      ok: true,
+      message: result.pushed
+        ? `好友名单已同步（${result.friends.length} 位）`
+        : '已请求好友名单，服务端未推送新数据',
+      friends: manager.friendView(guard.record.id),
+      result,
+    });
+  } catch (err) {
+    return json(400, { ok: false, message: err.message });
+  }
+}
+
 async function gameFriendRecords(req) {
   const guard = gameGuard(req);
   if (guard.error) return guard.error;
@@ -2028,6 +2047,7 @@ module.exports = {
   gameProfile,
   gameProfileAction,
   gameFriends,
+  gameFriendRefresh,
   gameFriendRecords,
   gameFriendSteal,
   gameFriendExpose,

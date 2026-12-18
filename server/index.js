@@ -170,6 +170,7 @@ const routes = [
   ['POST', '/api/game/profile/task-claim', (req, body) => api.gameProfileAction(req, body, 'task-claim')],
   ['POST', '/api/game/profile/share-claim', (req, body) => api.gameProfileAction(req, body, 'share-claim')],
   ['GET', '/api/game/friends', api.gameFriends],
+  ['POST', '/api/game/friends/refresh', api.gameFriendRefresh],
   ['POST', '/api/game/friends/records', api.gameFriendRecords],
   ['POST', '/api/game/friend/steal', api.gameFriendSteal],
   ['POST', '/api/game/friend/expose', api.gameFriendExpose],
