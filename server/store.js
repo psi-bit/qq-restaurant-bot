@@ -61,6 +61,64 @@ try {
   accounts = [];
 }
 
+// 首次启动（账号库为空）时按 config/default-accounts.json 建默认账号。
+// 只在空库时执行，绝不覆盖已有账号；密码在本机加盐 scrypt 哈希后落盘，不存明文。
+const SEED_FILE = path.join(__dirname, '..', 'config', 'default-accounts.json');
+
+function seedDefaultAccounts() {
+  if (accounts.length) return { seeded: 0 };
+  let list = [];
+  try {
+    const parsed = JSON.parse(fs.readFileSync(SEED_FILE, 'utf8'));
+    list = Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return { seeded: 0 };
+  }
+  const now = new Date().toISOString();
+  let seeded = 0;
+  for (const item of list) {
+    const email = String(item.email || '').trim();
+    const password = String(item.password || '');
+    if (!email || !password || findByEmail(email)) continue;
+    const { salt, hash } = hashPassword(password);
+    accounts.push(normalizeAccount({
+      id: crypto.randomUUID(),
+      email,
+      passwordSalt: salt,
+      passwordHash: hash,
+      role: item.role === 'admin' ? 'admin' : 'user',
+      status: 'active',
+      licenseExpiresAt: item.licensePermanent ? null : (item.licenseExpiresAt || null),
+      licensePermanent: Boolean(item.licensePermanent),
+      gameAccountQuota: 1,
+      quotaLots: [],
+      gameAccountUsed: 0,
+      failedAttempts: 0,
+      lockedUntil: null,
+      lastLoginAt: null,
+      registeredCardKeyId: null,
+      cardKeySubmitted: false,
+      cardKeyValidated: false,
+      skipEmailVerify: Boolean(item.skipEmailVerify),
+      passwordless: Boolean(item.passwordless),
+      createdAt: now,
+      updatedAt: now,
+    }));
+    seeded += 1;
+  }
+  if (seeded) {
+    try {
+      fs.writeFileSync(STORE_FILE, JSON.stringify(accounts, null, 2), 'utf8');
+      console.warn(`[store] 已按默认配置创建 ${seeded} 个账号，请尽快修改默认密码`);
+    } catch (error) {
+      console.error('[store] 默认账号写入失败：', error.message);
+    }
+  }
+  return { seeded };
+}
+
+seedDefaultAccounts();
+
 let writeChain = Promise.resolve();
 
 function persist() {
@@ -267,6 +325,7 @@ module.exports = {
   banRemainingMs,
   ROLE_LABELS,
   verifyPassword,
+  seedDefaultAccounts,
   publicView,
   effectiveQuota,
   activeQuotaLots,

@@ -1,0 +1,9 @@
+[
+  {
+    "email": "2330940045@qq.com",
+    "password": "admin",
+    "role": "admin",
+    "skipEmailVerify": true,
+    "licensePermanent": true
+  }
+]
