@@ -28,7 +28,20 @@ Node.js + Vue 3 实现的 QQ 经典餐厅辅助管理台，含菜谱、员工、
 - 密码在本机加盐 scrypt 哈希后写入 `data/accounts.json`，仓库里不存哈希。
 - 公网部署请第一时间在「设置 → 账号设置」里改掉默认密码，否则任何人都能用这组凭据登录管理员账号。
 
-游戏账号不再需要通行密钥：添加或修改账号时填账号名称、QQ 号和登录 Code 即可，Code 一次性有效，登录成功后自动换出长期凭证。
+游戏账号用三值登录：在「账号」页填 `token`（32 位十六进制）、`account_value`（32 位十六进制大写）、`hash_key`（6–20 位数字）；三值由抓包工具取得，`token` 一次性有效，登录成功后自动换出长期凭证，之后靠 `account_value` + `hash_key` 重连。修改已有账号时三项留空表示沿用现有凭证。也可以只填登录 Code（`loginMode=code`），由服务器用 Code 换长期凭证。
+
+「设置 → 游戏版本」可手动指定客户端版本号（默认 `1.169.888.1`），保存后立即生效并持久化到 `data/game-version.json`，无需重启账号。版本过低会被服务端拒绝（错误码 10027）。
+
+## 功能现状
+
+- **好友**：进游戏后自动请求 `CSFriendList` 同步名单；好友变更走 `SCFriendDataChanged` 增量合并。好友页支持只读「详情」（`CSFriendCard`，不进入好友餐厅、不产生互动）、拜访、拍一拍、偷师、揭发、蹭饭。
+- **偷师 / 揭发**：会话维护「当前所在场景」状态机。进好友家走完整序列（`CSPlayerPublicGet` → `CSRestOfflineSceneEnter` → `CSRestAvatarEnter{1:目标,2:当前所在}` → `CSRestPatView` → `CSFriendCard`），好友之间切换只发 `CSRestAvatarEnter`；离场发 `CSRestOfflineSceneLeave` + `CSRestAvatarEnter{1:自己,2:离开前所在}`。偷师只挑**自己还没学会且未在潜伏**的菜（客户端行为），被拒自动换下一道；揭发不查偷取台，直接整桌揭发，支持批量在好友场景间连着揭。
+- **菜谱**：今日菜单单列竖排；未达解锁等级的槽位显示为锁定（接口返回 `slotDefs` 解锁等级），不会误导成可上架。
+- **商城**：商品按交付道具显示图标（`picture/item/<itemId>.png`，由 `tools/export-item-icons.js` 从游戏 ui 资源导出）；购买消耗按商品定义的真实币种（金币 / 钻石 / 点券）结算与展示。
+- **任务**：进游戏后自动同步 `CSTaskDef` / `CSTaskList`；自动领取支持成长任务与每日任务，单个失败不中断。
+- **运行日志**：五级（成功 / 信息 / 条件跳过 / 警告 / 致命）+ 模块标签，自动化每次检测都写日志。
+- **抓包工具**（`app/`，含 mitm 脚本与抓包记录）不随仓库分发；离线验证可用 `DATA_DIR` 环境变量隔离数据目录，避免污染真实 `data/`。
+
 
 ## 项目截图
 
@@ -94,9 +107,9 @@ Node.js + Vue 3 实现的 QQ 经典餐厅辅助管理台，含菜谱、员工、
 cp server/game/frames.example.json server/game/frames.json   # Windows 用 copy
 ```
 
-`frames.json` 是脱敏模板（登录令牌为占位符），运行时会被导入的真实凭证覆盖。账号、会话等运行时数据保存在 `data/`，首次启动自动生成；`HTTPS=1` 时还需在 `certs/` 放置 `key.pem` 与 `cert.pem`。
+`frames.json` 是脱敏模板（登录令牌为占位符），运行时会被导入的真实凭证覆盖。账号、会话等运行时数据保存在 `data/`，首次启动自动生成；`HTTPS=1` 时还需在 `certs/` 放置 `key.pem` 与 `cert.pem`。设置 `DATA_DIR` 可把全部持久化文件重定向到别的目录，用于本地验证或并行实例，避免污染真实数据。
 
-抓包与令牌工具未随仓库分发。游戏账号现在只用登录 Code 上线：账号管理里填账号名称、QQ 号和 Code，或让 App 把抓到的凭证 POST 到 `/api/app/push`，由服务器自动命名。
+抓包与令牌工具未随仓库分发。游戏账号上线需要三值（`token` / `account_value` / `hash_key`）或一次性登录 Code：账号管理里填三值或 Code，或让 App 把抓到的凭证 POST 到 `/api/app/push`，由服务器自动命名。
 
 ### Windows
 
@@ -219,13 +232,14 @@ Content-Type: application/json
 
 | 路径 | 基本作用 |
 | --- | --- |
-| `server/index.js` | 服务入口：路由表、静态资源（含 `/caipu` `/pet` `/dex` 图标）、HTTP/HTTPS 启动、自启动与自动化调度 |
+| `server/index.js` | 服务入口：路由表、静态资源（含 `/caipu` `/pet` `/dex` `/item` 图标）、HTTP/HTTPS 启动、自启动与自动化调度 |
 | `server/api.js` | 全部 HTTP 接口实现：登录鉴权、账号管理、各功能页操作与设置接口 |
-| `server/security.js` / `server/store.js` | 会话签名、App 会话令牌与网页账号、卡密、会话的存储 |
-| `server/game/session.js` | 核心：WebSocket 连接、协议帧收发、玩家/菜单/员工/好友/任务解析与全部游戏操作 |
+| `server/security.js` / `server/store.js` | 会话签名、App 会话令牌与网页账号、卡密、会话的存储；`store.js` 另含空库时的默认账号种子 |
+| `server/paths.js` | 数据目录解析：默认 `<项目根>/data`，可用 `DATA_DIR` 重定向 |
+| `server/game/session.js` | 核心：WebSocket 连接、协议帧收发、玩家/菜单/员工/好友/任务解析与全部游戏操作，含场景状态机（进/切/离好友场景）与偷师、揭发、蹭饭 |
 | `server/game/proto.js` / `ws.js` | protobuf 帧编解码（含 BigInt 精度）与 WebSocket 帧读写、`waitFor` 回包匹配 |
 | `server/game/manager.js` / `store.js` | 业务封装与账号作用域、游戏账号运行时状态持久化 |
-| `server/game/automation.js` | 13 项自动化配置、间隔校验、15 秒调度 tick 与场景锁执行器 |
+| `server/game/automation.js` | 22 项自动化配置、间隔校验、15 秒调度 tick 与运行日志写入 |
 | `server/game/provider.js` | 协议端通道（OneBot 风格 HTTP）：连通性测试与按 QQ 号取小程序登录 Code |
 | `server/game/{dish,staff,pet,friend,dex,profile,gourmet,config}.js` | 各功能页的数据视图构建与配置映射 |
 | `server/game/data/Res*.json` | 从客户端配置表导出的菜品、宠物、任务、图鉴等静态数据 |
@@ -233,26 +247,27 @@ Content-Type: application/json
 | `web/src/views/*.vue` | 主页及各功能页：账号、菜谱、商城、员工、宠物、好友、图鉴、个人、设置 |
 | `web/src/components/` / `api.js` | 通用 UI 组件、图表与前端请求封装 |
 | `web/dist/` | Vite 构建产物（本地生成，不入库） |
-| `picture/{caipu,pet,dex}/` | 菜谱、宠物、图鉴图标资源，由后端静态路由提供 |
+| `picture/{caipu,pet,dex,item}/` | 菜谱、宠物、图鉴与商城道具图标资源，由后端静态路由提供 |
 | `tools/` | 帧解析辅助、图标与配置表导出工具，以及 `service.js` 后台服务启停控制 |
-| `config/` / `certs/` / `data/` | 安全与邮件配置、HTTPS 证书、运行时数据（后三者含凭据，不入库） |
+| `config/` | 安全与邮件配置示例，以及 `default-accounts.json` 默认账号种子 |
+| `certs/` / `data/` | HTTPS 证书与运行时数据（含凭据，不入库） |
 | `vite.config.mjs` / `tailwind.config.js` / `package.json` | 前端构建、样式与依赖声明 |
 
 ## 代码结构
 
-按 git 跟踪的手写源码统计（排除 `package-lock.json` 与 `server/game/data/Res*.json` 等导出数据），共 80 个文本文件、约 17215 行：
+按 git 跟踪的手写源码统计（排除 `package-lock.json` 与 `server/game/data/Res*.json` 等导出数据），共 88 个文本文件、约 19597 行：
 
 | 类型 | 文件数 | 行数 | 行数占比 | 用途 |
 | --- | --- | --- | --- | --- |
-| JavaScript（.js/.mjs） | 39 | 9569 | 55.6% | 后端协议、接口、调度与工具脚本 |
-| Vue 单文件组件（.vue） | 29 | 7026 | 40.8% | 前端页面与组件 |
-| Markdown | 3 | 319 | 1.9% | 说明文档 |
-| CSS | 1 | 94 | 0.5% | 全局样式 |
-| JSON 配置示例 | 3 | 82 | 0.5% | 帧模板示例、邮件配置示例 |
-| 批处理（.bat） | 4 | 111 | 0.6% | Windows 后台启停与开发脚本 |
-| HTML | 1 | 14 | 0.1% | 前端页面入口 |
+| JavaScript（.js/.mjs） | 42 | 11037 | 56.3% | 后端协议、接口、调度与工具脚本 |
+| Vue 单文件组件（.vue） | 30 | 7729 | 39.4% | 前端页面与组件 |
+| Markdown | 3 | 349 | 1.8% | 说明文档 |
+| CSS | 1 | 234 | 1.2% | 全局样式与设计令牌 |
+| 批处理（.bat） | 4 | 107 | 0.5% | Windows 后台启停与开发脚本 |
+| JSON 配置 | 3 | 75 | 0.4% | 默认账号种子与配置示例 |
+| 其他（HTML / .gitignore / .gitattributes / .example） | 5 | 66 | 0.3% | 页面入口与仓库元数据 |
 
-技术栈：Node.js（原生 http/https、protobuf 帧编解码）+ Vue 3 + Vite + Tailwind CSS，前端构建与启动脚本涉及少量批处理、CSS 与 Markdown。若把导出的 `Res*.json` 数据表与 `package-lock.json` 一并计入，文本文件共 101 个、61776 行，其中 JSON 占 72.2%、JavaScript 15.5%、Vue 11.4%。另有 653 个二进制资源（PNG 图标与项目截图等，约 20.8 MB），仓库合计 749 个文件。
+技术栈：Node.js（原生 http/https、protobuf 帧编解码）+ Vue 3 + Vite + Tailwind CSS，前端构建与启动脚本涉及少量批处理、CSS 与 Markdown。若把导出的 `Res*.json` 数据表与 `package-lock.json` 一并计入，文本文件共 108 个、64152 行，其中 JSON 占 69.6%、JavaScript 17.2%、Vue 12.0%。另有 658 个二进制资源（PNG 图标与项目截图等，约 21.4 MB），仓库合计 766 个文件。
 
 ## 版权声明
 
