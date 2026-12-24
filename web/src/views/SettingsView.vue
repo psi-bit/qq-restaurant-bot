@@ -21,7 +21,7 @@ const mainTabs = [
 ];
 
 /* ------------------------------ 游戏版本 ------------------------------ */
-const DEFAULT_VERSION = '1.169.888.1';
+const DEFAULT_VERSION = '1.201.888.1';
 const VERSION_RE = /^(\d{1,3})\.(\d{1,4})\.(\d{1,4})\.(\d{1,5})$/;
 
 const version = ref(DEFAULT_VERSION);
@@ -31,7 +31,7 @@ const defaultVersion = ref(DEFAULT_VERSION);
 const versionBusy = ref(false);
 const versionError = ref('');
 
-/** 与后端一致的构建号推导：第二段 × 100000 + 第四段（1.169.888.1 → 16900001） */
+/** 与后端一致的构建号推导：第二段 × 100000 + 第四段（1.201.888.1 → 20100001） */
 const previewBuild = computed(() => {
   const hit = version.value.trim().match(VERSION_RE);
   if (!hit) return null;
@@ -54,7 +54,7 @@ async function saveVersion(target) {
   versionError.value = '';
   const next = String(target ?? version.value).trim();
   if (!VERSION_RE.test(next)) {
-    versionError.value = '版本号格式需为四段数字，例如 1.169.888.1';
+    versionError.value = '版本号格式需为四段数字，例如 1.201.888.1';
     return;
   }
   if (!previewBuild.value) {
@@ -187,7 +187,7 @@ onMounted(() => {
               <Input
                 id="game-version"
                 v-model="version"
-                placeholder="1.169.888.1"
+                placeholder="1.201.888.1"
                 spellcheck="false"
                 autocomplete="off"
                 class="mt-1 font-mono"

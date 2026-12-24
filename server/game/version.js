@@ -1,13 +1,13 @@
 'use strict';
 
-// 游戏客户端版本设置：默认 1.169.888.1，可在「设置」页手动修改。
+// 游戏客户端版本设置：默认 1.201.888.1，可在「设置」页手动修改。
 // 游戏更新后服务端会返回 10027（RET_CLIENT_BUILD_REJECTED），改这里即可同步版本串与构建号。
 const fs = require('node:fs');
 const path = require('node:path');
 const { dataDir } = require('../paths');
 const proto = require('./proto');
 
-const DEFAULT_VERSION = '1.169.888.1';
+const DEFAULT_VERSION = '1.201.888.1';
 // 客户端要求完整四段 A.B.C.D
 const VERSION_RE = /^(\d{1,3})\.(\d{1,4})\.(\d{1,4})\.(\d{1,5})$/;
 
@@ -46,7 +46,7 @@ function getConfig() {
 
 function setVersion(raw) {
   const parsed = parseVersion(raw);
-  if (!parsed) throw new Error('版本号格式需为四段数字，例如 1.169.888.1');
+  if (!parsed) throw new Error('版本号格式需为四段数字，例如 1.201.888.1');
   fs.mkdirSync(dataDir(), { recursive: true });
   fs.writeFileSync(file(), `${JSON.stringify({ version: parsed.version }, null, 2)}\n`, 'utf8');
   return { ...parsed, defaultVersion: DEFAULT_VERSION };
