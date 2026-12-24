@@ -708,9 +708,6 @@ async function appPush(req, body) {
     if (!/^[0-9A-Fa-f]{32}$/.test(token)) return json(400, { ok: false, message: 'token 需为 32 位十六进制字符' });
     if (!/^[0-9A-F]{32}$/.test(accountValue)) return json(400, { ok: false, message: 'account_value 需为 32 位十六进制字符' });
     if (!/^\d{6,20}$/.test(hashKey)) return json(400, { ok: false, message: 'hash_key 需为 6-20 位数字' });
-    if (gameStore.findByAccountValue(accountValue)) {
-      return json(409, { ok: false, message: '该 account_value 已添加过游戏账号' });
-    }
   } else {
     // 旧 Code 模式：单字段
     code = extractCode((body && (body.code || body.token)) || '');
@@ -720,22 +717,38 @@ async function appPush(req, body) {
     }
   }
 
-  const name = gameStore.nextAutoName();
-  if (!name) return json(409, { ok: false, message: '命名序号 1-99999 已用尽，请先清理不用的账号' });
+  // 重复推送：同一 account_value 已存在时，更新三值与版本号，而不是报"已存在"
+  let record = isTriple ? gameStore.findByAccountValue(accountValue) : null;
+  let isUpdate = Boolean(record);
 
-  const record = gameStore.create({
-    name,
-    qq,
-    accountValue: isTriple ? accountValue : '',
-    token: isTriple ? token : '',
-    hashKey: isTriple ? hashKey : '',
-    code: isTriple ? token : code,
-    version,
-    ownerId: account.id,
-  });
-  manager.pushLog('normal', `App 推送已添加游戏账号${name}${version ? `（版本 ${version}）` : ''}`, 'account');
+  if (isUpdate) {
+    // 更新已有账号的三值 + 版本号（token 一次性，重推即换新 token）
+    gameStore.update(record.id, {
+      accountValue,
+      token,
+      hashKey,
+      version,
+      qq: qq || record.qq,
+    });
+    record = gameStore.find(record.id);
+    manager.pushLog('normal', `App 推送已更新游戏账号${record.name}${version ? `（版本 ${version}）` : ''}`, 'account');
+  } else {
+    const name = gameStore.nextAutoName();
+    if (!name) return json(409, { ok: false, message: '命名序号 1-99999 已用尽，请先清理不用的账号' });
+    record = gameStore.create({
+      name,
+      qq,
+      accountValue: isTriple ? accountValue : '',
+      token: isTriple ? token : '',
+      hashKey: isTriple ? hashKey : '',
+      code: isTriple ? token : code,
+      version,
+      ownerId: account.id,
+    });
+    manager.pushLog('normal', `App 推送已添加游戏账号${name}${version ? `（版本 ${version}）` : ''}`, 'account');
+  }
 
-  // 可选自动上线
+  // 可选自动上线（重复推送更新后也按开关决定是否重启上线）
   let started = false;
   let startError = '';
   if (autoStart) {
@@ -750,7 +763,7 @@ async function appPush(req, body) {
 
   return json(201, {
     ok: true,
-    message: `已接收并命名为 ${name}`,
+    message: isUpdate ? `已更新账号 ${record.name}` : `已接收并命名为 ${record.name}`,
     started,
     startError: startError || undefined,
     account: gameStore.publicView(gameStore.find(record.id)),
