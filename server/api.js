@@ -666,9 +666,12 @@ async function appGameToken(req, body, query) {
 }
 
 /**
- * App 推送登录 Code：服务器负责接收并自动命名。
- * 命名取 1-99999 里最小的空闲序号，删除空出的号会被下一个补上（1、2、4、5 → 下一个是 3）。
- * 认证只认会话令牌，与网页登录态互相独立；建好之后不会自动启动，由页面手动上线。
+ * App 推送登录凭证（三值 + 版本号，兼容旧单 Code）：
+ * 服务器负责接收并自动命名，认证只认会话令牌，与网页登录态互相独立。
+ * 三值模式：token(32hex) + account_value(32hex) + hash_key(数字) + version(可选)。
+ * 旧 Code 模式：只传 code/token 一个字段（8-128 位）。
+ * 命名取 1-99999 里最小的空闲序号，删除空出的号会被下一个补上。
+ * 建号后可选择自动上线（autoStart=true）。
  */
 async function appPush(req, body) {
   const ip = security.clientIp(req);
@@ -684,24 +687,73 @@ async function appPush(req, body) {
   const usable = accountUsable(account);
   if (!usable.ok) return json(usable.status, { ok: false, message: usable.message });
 
-  // App 可能把值放在 code 或 token 字段，也可能是含 code= 的完整回调链接
-  const code = extractCode((body && (body.code || body.token)) || '');
-  if (!code) return json(400, { ok: false, message: '缺少登录 Code' });
-  if (!/^[0-9A-Za-z_-]{8,128}$/.test(code)) {
-    return json(400, { ok: false, message: '登录 Code 格式不对' });
-  }
   const qq = String((body && body.qq) || '').trim();
   if (qq && !/^\d{5,12}$/.test(qq)) return json(400, { ok: false, message: 'QQ 号需为 5-12 位数字' });
+
+  // 三值：token（登录票据）/ account_value（会话标识）/ hash_key（签名值），版本号可选
+  const token = String((body && body.token) || '').trim();
+  const accountValue = String((body && body.account_value) || (body && body.accountValue) || '').trim().toUpperCase();
+  const hashKey = String((body && body.hash_key) || (body && body.hashKey) || '').trim();
+  const version = String((body && body.version) || '').trim();
+  const autoStart = body && (body.autoStart === true || body.autoStart === 'true' || body.auto_start === true);
+
+  if (version && !/^\d{1,3}\.\d{1,4}\.\d{1,4}\.\d{1,5}$/.test(version)) {
+    return json(400, { ok: false, message: '版本号格式需为四段数字，如 1.201.888.1' });
+  }
+
+  const isTriple = token || accountValue || hashKey;
+  let code = '';
+  if (isTriple) {
+    // 三值模式：必须三者齐备
+    if (!/^[0-9A-Fa-f]{32}$/.test(token)) return json(400, { ok: false, message: 'token 需为 32 位十六进制字符' });
+    if (!/^[0-9A-F]{32}$/.test(accountValue)) return json(400, { ok: false, message: 'account_value 需为 32 位十六进制字符' });
+    if (!/^\d{6,20}$/.test(hashKey)) return json(400, { ok: false, message: 'hash_key 需为 6-20 位数字' });
+    if (gameStore.findByAccountValue(accountValue)) {
+      return json(409, { ok: false, message: '该 account_value 已添加过游戏账号' });
+    }
+  } else {
+    // 旧 Code 模式：单字段
+    code = extractCode((body && (body.code || body.token)) || '');
+    if (!code) return json(400, { ok: false, message: '缺少登录凭证（token/account_value/hash_key 或 code）' });
+    if (!/^[0-9A-Za-z_-]{8,128}$/.test(code)) {
+      return json(400, { ok: false, message: '登录 Code 格式不对' });
+    }
+  }
 
   const name = gameStore.nextAutoName();
   if (!name) return json(409, { ok: false, message: '命名序号 1-99999 已用尽，请先清理不用的账号' });
 
-  const record = gameStore.create({ name, qq, code, ownerId: account.id });
-  manager.pushLog('normal', `App 推送已添加游戏账号${name}`, 'account');
+  const record = gameStore.create({
+    name,
+    qq,
+    accountValue: isTriple ? accountValue : '',
+    token: isTriple ? token : '',
+    hashKey: isTriple ? hashKey : '',
+    code: isTriple ? token : code,
+    version,
+    ownerId: account.id,
+  });
+  manager.pushLog('normal', `App 推送已添加游戏账号${name}${version ? `（版本 ${version}）` : ''}`, 'account');
+
+  // 可选自动上线
+  let started = false;
+  let startError = '';
+  if (autoStart) {
+    try {
+      const session = manager.ensureSession(record);
+      await manager.start(record.id);
+      started = true;
+    } catch (err) {
+      startError = err.message;
+    }
+  }
+
   return json(201, {
     ok: true,
     message: `已接收并命名为 ${name}`,
-    account: gameStore.publicView(record),
+    started,
+    startError: startError || undefined,
+    account: gameStore.publicView(gameStore.find(record.id)),
   });
 }
 

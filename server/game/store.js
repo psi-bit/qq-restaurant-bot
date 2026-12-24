@@ -101,7 +101,7 @@ function nextAutoName() {
   return null;
 }
 
-function create({ name, accountValue, token, hashKey, wsToken, code, qq, ownerId }) {
+function create({ name, accountValue, token, hashKey, wsToken, code, qq, ownerId, version }) {
   const now = new Date().toISOString();
   const record = {
     id: crypto.randomUUID(),
@@ -114,6 +114,8 @@ function create({ name, accountValue, token, hashKey, wsToken, code, qq, ownerId
     tokenEnc: encrypt(String(token || '')),
     hashKey: String(hashKey || ''),
     wsTokenEnc: encrypt(String(wsToken || '')),
+    // 客户端版本号（App 推送时上报，如 1.201.888.1）
+    version: String(version || '').trim(),
     // 一次性登录 code：登录成功后会被清空，掉线重连要重新取
     codeEnc: encrypt(String(code || '')),
     avatarUrl: avatarOf(accountValue),
@@ -155,6 +157,7 @@ function update(id, patch) {
   if (patch.code) record.codeEnc = encrypt(String(patch.code));
   // 一次性 code 用完必须能清空（patch.code 为空串时上面的分支不会进）
   if (patch.clearCode) record.codeEnc = '';
+  if (patch.version !== undefined) record.version = String(patch.version).trim();
   record.updatedAt = new Date().toISOString();
   save();
   return record;
@@ -231,6 +234,7 @@ function publicView(record) {
     hasToken: Boolean(record.tokenEnc),
     hasWsToken: Boolean(record.wsTokenEnc),
     hasCode: Boolean(record.codeEnc),
+    version: record.version || '',
     createdAt: record.createdAt,
     updatedAt: record.updatedAt,
     startedAt: record.startedAt,
