@@ -2,6 +2,7 @@
 import { ref, computed, onMounted } from 'vue';
 import {
   Users, History, Search, RefreshCw, CircleAlert, Sparkles, Flag, ArrowUpDown, Utensils, Info,
+  ChefHat, Home, BadgeCheck,
 } from '@lucide/vue';
 import Button from '../components/ui/Button.vue';
 import Modal from '../components/ui/Modal.vue';
@@ -131,44 +132,58 @@ onMounted(() => load(false));
 
 <template>
   <section class="min-w-0 space-y-3">
-    <header class="flex flex-wrap items-center justify-between gap-3 border border-border bg-card px-4 py-3">
-      <div class="flex flex-wrap items-center gap-1.5">
+    <!-- 顶部渐变横幅 + 页签 -->
+    <header class="friend-hero relative overflow-hidden rounded-xl border border-amber-300/80 px-4 py-4 sm:px-5">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class="flex min-w-0 items-center gap-2.5">
+          <span class="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-white/80 text-amber-600 ring-1 ring-amber-200">
+            <Users class="h-5 w-5" :stroke-width="1.9" />
+          </span>
+          <div class="min-w-0">
+            <h2 class="text-sm font-bold leading-tight text-amber-950">好友</h2>
+            <p class="mt-0.5 truncate text-[0.6875rem] text-amber-900/70">偷师 · 揭发 · 蹭饭 · 雇佣</p>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <span
+            class="flex items-center gap-1 rounded-full bg-white/75 px-2 py-0.5 font-mono text-[0.625rem]"
+            :class="online ? 'text-amber-900/80' : 'text-rose-600'"
+          >
+            <CircleAlert v-if="!online" class="h-3 w-3" :stroke-width="2" />
+            {{ online ? '账号在线' : '账号离线，操作不可用' }}
+          </span>
+          <Button v-if="tab === 'records'" size="sm" variant="outline" class="!border-amber-300 !bg-white/70 hover:!bg-white" :disabled="!canOperate" @click="refreshRecords">
+            <RefreshCw class="h-3 w-3" :stroke-width="2" /> 刷新记录
+          </Button>
+          <Button v-else size="sm" variant="outline" class="!border-amber-300 !bg-white/70 hover:!bg-white" :disabled="loading || Boolean(busy)" @click="canOperate ? refreshFriends() : load(false)">
+            <RefreshCw class="h-3 w-3" :stroke-width="2" :class="loading || busy ? 'animate-spin' : ''" /> 刷新
+          </Button>
+        </div>
+      </div>
+
+      <!-- 页签切换 -->
+      <div class="mt-3 flex gap-2 rounded-xl border border-amber-200/70 bg-white/60 p-1.5 backdrop-blur">
         <button
           v-for="t in TABS"
           :key="t.id"
           type="button"
-          class="flex items-center gap-1.5 border px-3 py-1.5 text-xs font-semibold transition-colors duration-200 ease-out-quart"
+          class="flex flex-1 items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold transition-all"
           :class="tab === t.id
-            ? 'border-primary bg-primary text-white'
-            : 'border-border bg-transparent text-muted-foreground hover:bg-muted'"
+            ? 'bg-gradient-to-r from-amber-500 to-orange-500 text-white shadow-[0_2px_10px_rgb(245_158_11/0.35)]'
+            : 'text-amber-900/60 hover:bg-white/70'"
           @click="switchTab(t.id)"
         >
-          <component :is="t.icon" class="h-3.5 w-3.5" :stroke-width="1.8" />
+          <component :is="t.icon" class="h-3.5 w-3.5" :stroke-width="2.2" />
           {{ t.label }}
-          <span class="font-mono text-[0.5625rem]" :class="tab === t.id ? 'text-background/70' : 'text-muted-foreground'">
+          <span class="font-mono text-[0.625rem]" :class="tab === t.id ? 'text-white/80' : 'text-amber-900/50'">
             {{ t.id === 'list' ? view.friendCount : view.records.length }}
           </span>
         </button>
       </div>
-
-      <div class="flex flex-wrap items-center gap-2">
-        <span
-          class="flex items-center gap-1 font-mono text-[0.625rem]"
-          :class="online ? 'text-muted-foreground' : 'text-destructive'"
-        >
-          <CircleAlert v-if="!online" class="h-3 w-3" :stroke-width="2" />
-          {{ online ? '账号在线' : '账号离线，操作不可用' }}
-        </span>
-        <Button v-if="tab === 'records'" size="sm" variant="outline" :disabled="!canOperate" @click="refreshRecords">
-          <RefreshCw class="h-3 w-3" :stroke-width="2" /> 刷新记录
-        </Button>
-        <Button v-else size="sm" variant="outline" :disabled="loading || Boolean(busy)" @click="canOperate ? refreshFriends() : load(false)">
-          <RefreshCw class="h-3 w-3" :stroke-width="2" :class="loading || busy ? 'animate-spin' : ''" /> 刷新
-        </Button>
-      </div>
     </header>
 
-    <div class="flex flex-wrap items-center justify-between gap-2 border border-border bg-muted/30 px-4 py-2.5">
+    <div class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-card px-3 py-2.5">
       <div class="flex flex-wrap items-center gap-1.5">
         <span class="flex items-center gap-1 font-mono text-[0.5625rem] uppercase tracking-[0.1em] text-muted-foreground">
           <ArrowUpDown class="h-3 w-3" :stroke-width="1.8" /> 排序
@@ -177,82 +192,88 @@ onMounted(() => load(false));
           v-for="s in sortOptions"
           :key="s.id"
           type="button"
-          class="border px-2.5 py-1 text-[0.6875rem] transition-colors duration-200 ease-out-quart"
-          :class="sort === s.id ? 'border-primary bg-primary text-white' : 'border-border bg-card text-muted-foreground hover:bg-muted'"
+          class="rounded-full border px-2.5 py-1 text-[0.6875rem] font-semibold transition-colors duration-200"
+          :class="sort === s.id ? 'border-amber-500 bg-amber-500 text-white' : 'border-border bg-card text-muted-foreground hover:bg-muted'"
           @click="sort = s.id"
         >
           {{ s.label }}
         </button>
       </div>
-      <label class="flex min-w-[180px] flex-1 items-center gap-1.5 border border-border bg-card px-2.5 py-1.5 md:max-w-xs">
+      <label class="flex min-w-[180px] flex-1 items-center gap-1.5 rounded-lg border border-border bg-card px-2.5 py-1.5 md:max-w-xs">
         <Search class="h-3.5 w-3.5 shrink-0 text-muted-foreground" :stroke-width="1.8" />
         <input
           v-model="query"
           type="search"
           class="w-full bg-transparent text-xs outline-none placeholder:text-muted-foreground"
-          :placeholder="tab === 'list' ? '按好友名字搜索' : '按昵称或记录内容搜索'"
+          :placeholder="tab === 'list' ? '输入昵称搜索' : '按昵称或记录内容搜索'"
         />
       </label>
     </div>
 
     <!-- 好友列表 -->
     <div v-if="tab === 'list'" class="space-y-2">
-      <div v-if="!filteredFriends.length" class="border border-border bg-card px-4 py-10 text-center text-xs text-muted-foreground">
-        {{ query ? '没有匹配的好友' : '好友名单还没同步（账号在线后会自动推送）' }}
+      <div v-if="!filteredFriends.length" class="flex flex-col items-center gap-2 rounded-xl border border-amber-200/70 bg-[#faf3e3] px-4 py-12 text-center">
+        <Users class="h-7 w-7 text-amber-400" :stroke-width="1.6" />
+        <p class="text-sm font-semibold text-amber-900/80">{{ query ? '没有匹配的好友' : '好友名单还没同步' }}</p>
+        <p class="text-xs text-amber-900/55">{{ query ? '' : '账号在线后会自动推送' }}</p>
       </div>
 
       <div
         v-for="f in filteredFriends"
         :key="f.uid"
-        class="flex flex-wrap items-center gap-3 border border-border bg-card px-4 py-3 transition-colors hover:bg-muted/30"
+        class="flex flex-wrap items-center gap-3 rounded-xl border border-amber-200/70 bg-white px-4 py-3 transition-shadow hover:shadow-[0_4px_16px_rgb(245_158_11/0.12)]"
       >
-        <img
-          v-if="f.avatar"
-          :src="f.avatar"
-          :alt="f.name"
-          class="h-11 w-11 shrink-0 border border-border object-cover"
-          referrerpolicy="no-referrer"
-          @error="$event.target.style.display = 'none'"
-        />
-        <span v-else class="grid h-11 w-11 shrink-0 place-items-center border border-border bg-muted font-display text-sm font-bold text-muted-foreground">
-          {{ (f.name || '?').slice(0, 1) }}
-        </span>
+        <div class="relative shrink-0">
+          <img
+            v-if="f.avatar"
+            :src="f.avatar"
+            :alt="f.name"
+            class="h-12 w-12 rounded-xl border border-border object-cover ring-1 ring-white"
+            referrerpolicy="no-referrer"
+            @error="$event.target.style.display = 'none'"
+          />
+          <span v-else class="grid h-12 w-12 shrink-0 place-items-center rounded-xl border border-border bg-muted font-display text-sm font-bold text-muted-foreground">
+            {{ (f.name || '?').slice(0, 1) }}
+          </span>
+          <span class="absolute -bottom-1.5 -left-1.5 flex items-center gap-0.5 rounded-full bg-gradient-to-r from-amber-500 to-orange-500 px-1.5 py-0.5 text-[0.5625rem] font-bold leading-3 text-white shadow">
+            <ChefHat class="h-2.5 w-2.5" :stroke-width="2.5" />{{ f.level }}
+          </span>
+        </div>
 
         <div class="min-w-0 flex-1">
-          <p class="truncate text-sm font-semibold">
+          <p class="truncate text-sm font-semibold text-amber-950">
             {{ f.name }}
             <span
               v-if="f.hired"
-              class="ml-1 border border-emerald-500/60 px-1 py-px font-mono text-[0.5rem] text-emerald-600"
+              class="ml-1 rounded-full bg-emerald-100 px-1.5 py-px text-[0.5rem] font-semibold text-emerald-600"
             >已雇佣</span>
           </p>
-          <p class="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 font-mono text-[0.625rem] text-muted-foreground">
-            <span>餐厅 Lv.{{ f.level }}</span>
+          <p class="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 font-mono text-[0.625rem] text-muted-foreground">
             <span class="flex items-center gap-1">
-              <Sparkles class="h-3 w-3 text-accent" :stroke-width="1.8" />{{ f.familyName }}菜系
+              <Sparkles class="h-3 w-3 text-orange-500" :stroke-width="1.8" />{{ f.familyName }}菜系
             </span>
-            <span v-if="f.canSteal" class="border border-lime-500/60 px-1 py-px text-[0.5rem] text-lime-700">可偷师</span>
-            <span v-if="f.canExpose" class="border border-rose-500/60 px-1 py-px text-[0.5rem] text-rose-600">
+            <span v-if="f.canSteal" class="rounded-full bg-lime-100 px-1.5 py-px text-[0.5rem] font-semibold text-lime-700">可偷师</span>
+            <span v-if="f.canExpose" class="rounded-full bg-rose-100 px-1.5 py-px text-[0.5rem] font-semibold text-rose-600">
               可揭发<template v-if="f.exposeLeftText">·剩{{ f.exposeLeftText }}</template>
             </span>
-            <span v-if="f.canMooch" class="border border-sky-500/60 px-1 py-px text-[0.5rem] text-sky-600">可蹭饭</span>
+            <span v-if="f.canMooch" class="rounded-full bg-sky-100 px-1.5 py-px text-[0.5rem] font-semibold text-sky-600">可蹭饭</span>
             <span v-if="!f.opCount" class="text-[0.5rem] text-muted-foreground/70">暂无可操作</span>
           </p>
         </div>
 
-        <div class="flex shrink-0 gap-2">
+        <div class="flex shrink-0 gap-1.5">
           <button
             type="button"
-            class="flex items-center gap-1 border border-border bg-card px-2.5 py-1.5 text-[0.6875rem] font-semibold transition-colors hover:bg-muted disabled:opacity-45"
+            class="grid h-8 w-8 place-items-center rounded-lg border border-amber-200 bg-amber-50 text-amber-600 transition-colors hover:bg-amber-100 disabled:opacity-45"
             :disabled="detailLoading"
             title="查看好友详情"
             @click="openDetail(f)"
           >
-            <Info class="h-3 w-3" :stroke-width="2" /> 详情
+            <Info class="h-3.5 w-3.5" :stroke-width="2" />
           </button>
           <button
             type="button"
-            class="flex items-center gap-1 border border-lime-300 bg-lime-100 px-2.5 py-1.5 text-[0.6875rem] font-semibold text-black transition-colors hover:bg-lime-200 disabled:opacity-45"
+            class="flex items-center gap-1 rounded-lg border border-lime-300 bg-lime-100 px-2.5 py-1.5 text-[0.6875rem] font-semibold text-black transition-colors hover:bg-lime-200 disabled:opacity-45"
             :disabled="!canOperate || !f.canSteal"
             :title="f.canSteal ? '从该好友偷师' : '该好友当前不可偷师'"
             @click="steal(f)"
@@ -261,7 +282,7 @@ onMounted(() => load(false));
           </button>
           <button
             type="button"
-            class="flex items-center gap-1 border border-rose-300 bg-rose-100 px-2.5 py-1.5 text-[0.6875rem] font-semibold text-black transition-colors hover:bg-rose-200 disabled:opacity-45"
+            class="flex items-center gap-1 rounded-lg border border-rose-300 bg-rose-100 px-2.5 py-1.5 text-[0.6875rem] font-semibold text-black transition-colors hover:bg-rose-200 disabled:opacity-45"
             :disabled="!canOperate || !f.canExpose"
             :title="f.canExpose ? '揭发该好友餐厅里的偷菜者' : '该好友当前不可揭发'"
             @click="expose(f)"
@@ -270,7 +291,7 @@ onMounted(() => load(false));
           </button>
           <button
             type="button"
-            class="flex items-center gap-1 border border-sky-300 bg-sky-100 px-2.5 py-1.5 text-[0.6875rem] font-semibold text-black transition-colors hover:bg-sky-200 disabled:opacity-45"
+            class="flex items-center gap-1 rounded-lg border border-sky-300 bg-sky-100 px-2.5 py-1.5 text-[0.6875rem] font-semibold text-black transition-colors hover:bg-sky-200 disabled:opacity-45"
             :disabled="!canOperate || !f.canMooch"
             :title="f.canMooch ? '去该好友餐厅蹭饭' : '该好友当前不可蹭饭'"
             @click="mooch(f)"
@@ -279,7 +300,6 @@ onMounted(() => load(false));
           </button>
         </div>
       </div>
-
     </div>
 
     <!-- 访问记录 -->
@@ -334,21 +354,38 @@ onMounted(() => load(false));
       @close="detail = null"
     >
       <div v-if="detail" class="space-y-3">
-        <div class="flex items-center gap-3">
-          <img
-            v-if="detail.friend && detail.friend.avatar"
-            :src="detail.friend.avatar"
-            :alt="detail.friend.name"
-            class="h-12 w-12 shrink-0 border border-border object-cover"
-            referrerpolicy="no-referrer"
-            @error="$event.target.style.display = 'none'"
-          />
-          <span v-else class="grid h-12 w-12 shrink-0 place-items-center border border-border bg-muted font-display text-sm font-bold text-muted-foreground">
-            {{ ((detail.friend && detail.friend.name) || '?').slice(0, 1) }}
-          </span>
-          <div class="min-w-0">
-            <p class="truncate text-sm font-bold">{{ (detail.card && detail.card.name) || (detail.friend && detail.friend.name) || '—' }}</p>
-            <p class="font-mono text-[0.625rem] text-muted-foreground">UID {{ (detail.card && detail.card.uid) || (detail.friend && detail.friend.uid) || '—' }}</p>
+        <div class="friend-detail-hero relative overflow-hidden rounded-xl border border-amber-300/70 px-4 py-3.5">
+          <div class="flex items-center gap-3">
+            <div class="relative shrink-0">
+              <img
+                v-if="detail.friend && detail.friend.avatar"
+                :src="detail.friend.avatar"
+                :alt="detail.friend.name"
+                class="h-16 w-16 rounded-2xl border-2 border-white object-cover shadow-lg ring-1 ring-amber-200"
+                referrerpolicy="no-referrer"
+                @error="$event.target.style.display = 'none'"
+              />
+              <span v-else class="grid h-16 w-16 shrink-0 place-items-center rounded-2xl border-2 border-white bg-muted font-display text-xl font-bold text-muted-foreground shadow-lg">
+                {{ ((detail.friend && detail.friend.name) || '?').slice(0, 1) }}
+              </span>
+              <span class="absolute -bottom-2 left-1/2 -translate-x-1/2 rounded-full bg-gradient-to-r from-amber-500 to-orange-500 px-2 py-0.5 text-xs font-bold text-white shadow">
+                Lv.{{ detail.card && detail.card.level != null ? detail.card.level : (detail.friend && detail.friend.level) || '—' }}
+              </span>
+            </div>
+            <div class="min-w-0 flex-1">
+              <h3 class="truncate text-base font-bold text-amber-950">{{ (detail.card && detail.card.name) || (detail.friend && detail.friend.name) || '—' }}</h3>
+              <p class="mt-0.5 font-mono text-[0.625rem] text-amber-900/60">UID {{ (detail.card && detail.card.uid) || (detail.friend && detail.friend.uid) || '—' }}</p>
+              <div class="mt-1.5 flex flex-wrap items-center gap-1.5">
+                <span class="flex items-center gap-1 rounded-full bg-white/80 px-2 py-0.5 text-[0.625rem] font-semibold text-amber-800">
+                  <Sparkles class="h-3 w-3 text-orange-500" :stroke-width="2" />
+                  {{ detail.friend && detail.friend.familyName ? detail.friend.familyName + '菜系' : '菜系未知' }}
+                </span>
+                <span class="flex items-center gap-1 rounded-full bg-white/80 px-2 py-0.5 text-[0.625rem] font-semibold text-amber-800">
+                  <Home class="h-3 w-3 text-sky-500" :stroke-width="2" />
+                  装修 {{ detail.card && detail.card.decorLevel != null ? 'D' + detail.card.decorLevel : '—' }}
+                </span>
+              </div>
+            </div>
           </div>
         </div>
 
@@ -365,16 +402,16 @@ onMounted(() => load(false));
             <dd class="font-mono font-bold">{{ detail.card && detail.card.star != null ? detail.card.star + ' 星' : '—' }}</dd>
           </div>
           <div class="flex items-center justify-between border-b border-border/60 pb-1">
-            <dt class="text-muted-foreground">装修档</dt>
+            <dt class="text-muted-foreground">菜系</dt>
+            <dd class="font-bold">{{ detail.friend && detail.friend.familyName ? detail.friend.familyName : '—' }}</dd>
+          </div>
+          <div class="flex items-center justify-between border-b border-border/60 pb-1">
+            <dt class="text-muted-foreground">装修档次</dt>
             <dd class="font-mono font-bold">{{ detail.card && detail.card.decorLevel != null ? 'D' + detail.card.decorLevel : '—' }}</dd>
           </div>
           <div class="flex items-center justify-between border-b border-border/60 pb-1">
             <dt class="text-muted-foreground">好友关系</dt>
             <dd class="font-bold">好友</dd>
-          </div>
-          <div class="flex items-center justify-between border-b border-border/60 pb-1">
-            <dt class="text-muted-foreground">可拜访互动</dt>
-            <dd class="font-bold">{{ online ? '是' : '否（账号离线）' }}</dd>
           </div>
           <div class="flex items-center justify-between border-b border-border/60 pb-1">
             <dt class="text-muted-foreground">可偷师 / 可揭发</dt>
@@ -402,3 +439,18 @@ onMounted(() => load(false));
     </Modal>
   </section>
 </template>
+
+<style scoped>
+.friend-hero {
+  background:
+    radial-gradient(120% 140% at 100% 0%, rgb(254 215 170 / 0.85) 0%, transparent 55%),
+    radial-gradient(90% 120% at 0% 100%, rgb(253 230 138 / 0.7) 0%, transparent 60%),
+    linear-gradient(135deg, #fff7e6 0%, #ffe9c7 55%, #ffdba8 100%);
+}
+.friend-detail-hero {
+  background:
+    radial-gradient(120% 140% at 100% 0%, rgb(254 215 170 / 0.85) 0%, transparent 55%),
+    radial-gradient(90% 120% at 0% 100%, rgb(253 230 138 / 0.7) 0%, transparent 60%),
+    linear-gradient(135deg, #fff3e0 0%, #ffe4c0 55%, #ffd3a0 100%);
+}
+</style>

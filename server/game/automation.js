@@ -44,6 +44,8 @@ const TASKS = [
     desc: '对所有当前可揭发的好友逐个揭发' },
   { key: 'autoMoochFriends', label: '自动蹭好友饭', group: 'social', defaultMinutes: 30, minMinutes: 1, maxMinutes: DAY,
     desc: '对当前可蹭饭的好友中等级最高的一位使用蹭饭' },
+  { key: 'autoClaimMail', label: '自动领取邮件附件', group: 'social', defaultMinutes: 6 * HOUR, minMinutes: HOUR, maxMinutes: DAY,
+    desc: '拉取邮箱并逐个领取未读邮件的附件奖励' },
   { key: 'autoClaimDex', label: '自动领取图鉴', group: 'social', defaultMinutes: 30, minMinutes: 1, maxMinutes: DAY,
     desc: '把每个菜系里可领取档位的奖励都领一遍' },
   { key: 'autoVisitFriends', label: '自动好友拜访', group: 'social', defaultMinutes: 60, minMinutes: 5, maxMinutes: DAY,
@@ -79,6 +81,7 @@ const TASK_MODULE = {
   autoBigEater: '大胃王',
   autoRestOperate: '经营',
   autoStealFriend: '好友', autoExposeFriends: '好友', autoMoochFriends: '好友', autoVisitFriends: '好友',
+  autoClaimMail: '邮件',
   autoClaimDex: '图鉴',
 };
 
@@ -310,8 +313,19 @@ async function upgradeDishes(accountId) {
     || pool[0];
   if (!pick) return `没有可用的${level}级菜品`;
 
+  // 与客户端「学习并替换」一致：先学新菜（未学会时）→ 移除最低级槽位 → 买新菜补满该槽
+  if (!learned.has(Number(pick.dishId))) {
+    await manager.learnDish(pick.dishId, accountId);
+  }
   await manager.removeSlotDish(lowest.dishId, lowest.slotId, accountId);
-  await manager.buyDishStock([{ dishId: pick.dishId, count: dishLib.shelfMax(level) }], accountId);
+  const bought = await manager.buyDishStock(
+    [{ dishId: pick.dishId, count: dishLib.shelfMax(level) }],
+    accountId,
+  );
+  const after = Array.isArray(bought && bought.menu) ? bought.menu : [];
+  if (!after.some((m) => Number(m.dishId) === Number(pick.dishId))) {
+    throw new Error(`替换${pick.name}后菜单未生效（回包菜单：${after.map((m) => m.dishId).join('/') || '空'}）`);
+  }
   return `已把${lowest.level}级菜换成${level}级${pick.name}`;
 }
 
@@ -400,6 +414,23 @@ async function runTask(key, accountId) {
       if (!list.length) return '免费福利已领完或尚未刷新商城';
       for (const g of list) await manager.buy(g.shopId, 1, accountId);
       return `已领取${list.length}档免费福利`;
+    }
+    case 'autoClaimMail': {
+      const mails = await manager.refreshMails(accountId);
+      const pending = (mails || []).filter((m) => Array.isArray(m.attachments) && m.attachments.length > 0 && m.unread);
+      if (!pending.length) return '没有可领取的未读邮件附件';
+      let claimed = 0;
+      const failed = [];
+      for (const m of pending) {
+        try {
+          await manager.drawMailAttach(m.mailId, accountId);
+          claimed += 1;
+        } catch (err) {
+          failed.push(`#${m.mailId}:${err.message}`);
+        }
+      }
+      if (!claimed) throw new Error(`邮件附件领取全部失败（${failed.slice(0, 2).join('；')}）`);
+      return `已领取${claimed}封邮件附件${failed.length ? `，${failed.length}封失败` : ''}`;
     }
     case 'autoStealFriend': {
       const view = manager.friendView(accountId);

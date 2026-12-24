@@ -209,21 +209,22 @@ onMounted(() => load(false));
 
 <template>
   <section class="min-w-0 space-y-3">
-    <header class="flex flex-wrap items-center justify-between gap-3 border border-border bg-card px-5 py-3.5">
+    <header class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card px-5 py-3.5">
       <div class="flex items-center gap-2">
-        <ChefHat class="h-4 w-4 text-accent" :stroke-width="1.8" />
-        <span class="text-sm font-semibold">菜谱</span>
-        <span class="font-mono text-[0.625rem] text-muted-foreground">
-          {{ cuisineLabel }}菜系 · 已解锁 {{ unlockedDishes.length }} / {{ dish.dishes.length }}
+        <span class="grid h-8 w-8 place-items-center rounded-lg bg-orange-500/15 text-orange-600">
+          <ChefHat class="h-4.5 w-4.5" :stroke-width="1.8" />
         </span>
+        <div>
+          <span class="text-sm font-semibold">菜谱</span>
+          <p class="font-mono text-[0.625rem] text-muted-foreground">
+            {{ cuisineLabel }}菜系 · 已解锁 {{ unlockedDishes.length }} / {{ dish.dishes.length }}
+          </p>
+        </div>
       </div>
       <div class="flex items-center gap-2">
-        <span
-          class="flex items-center gap-1 font-mono text-[0.625rem]"
-          :class="online ? 'text-muted-foreground' : 'text-destructive'"
-        >
-          <CircleAlert v-if="!online" class="h-3 w-3" :stroke-width="2" />
-          {{ online ? '账号在线' : '账号离线，操作不可用' }}
+        <span class="flex items-center gap-1 rounded-full px-2 py-0.5 font-mono text-[0.5625rem]" :class="online ? 'bg-muted/60 text-muted-foreground' : 'bg-destructive/10 text-destructive'">
+          <span class="h-1.5 w-1.5 rounded-full" :class="online ? 'bg-emerald-500' : 'bg-destructive'"></span>
+          {{ online ? '账号在线' : '账号离线' }}
         </span>
         <Button size="sm" variant="outline" :disabled="loading" @click="load(false)">
           <RefreshCw class="h-3 w-3" :stroke-width="2" :class="loading ? 'animate-spin' : ''" /> 刷新
@@ -233,13 +234,13 @@ onMounted(() => load(false));
 
     <div class="grid gap-3 lg:grid-cols-[1fr_1.05fr]">
       <!-- 今日菜单 -->
-      <div class="flex flex-col border border-border bg-muted/30 p-4">
+      <div class="flex flex-col overflow-hidden rounded-xl border border-border bg-card p-4">
         <div class="flex items-center justify-between gap-2">
           <span class="flex items-center gap-1.5 font-mono text-[0.625rem] font-bold uppercase tracking-[0.1em] text-muted-foreground">
-            <Utensils class="h-3.5 w-3.5" :stroke-width="1.8" /> 今日菜单
+            <Utensils class="h-3.5 w-3.5 text-amber-500" :stroke-width="1.8" /> 今日菜单
           </span>
-          <span class="font-mono text-[0.625rem] text-muted-foreground">
-            合计 <span class="font-bold text-foreground tabular-nums">{{ fmtNumber(dish.totalPortions) }}</span> 份
+          <span class="rounded-md bg-amber-50 px-1.5 py-0.5 font-mono text-[0.625rem] text-amber-800">
+            合计 <span class="font-bold tabular-nums">{{ fmtNumber(dish.totalPortions) }}</span> 份
           </span>
         </div>
 
@@ -247,10 +248,10 @@ onMounted(() => load(false));
           <div
             v-for="slot in dishSlots"
             :key="slot.slotId"
-            class="flex items-center gap-3 border border-border bg-card px-3 py-2.5"
-            :class="slot.unlocked ? '' : 'opacity-60'"
+            class="flex items-center gap-3 rounded-xl border px-3 py-2.5"
+            :class="slot.unlocked ? 'border-amber-300/50 bg-gradient-to-r from-amber-50/50 to-white' : 'border-border bg-muted/30 opacity-60'"
           >
-            <div class="grid h-14 w-14 shrink-0 place-items-center overflow-hidden border border-border bg-muted/40">
+            <div class="grid h-14 w-14 shrink-0 place-items-center overflow-hidden rounded-lg border border-amber-200/60 bg-muted/40">
               <img
                 v-if="slot.dishId && !brokenIcons[slot.dishId]"
                 :src="iconSrc(slot.dishId)"
@@ -276,13 +277,14 @@ onMounted(() => load(false));
               </p>
               <span
                 v-if="!slot.unlocked"
-                class="mt-1 inline-flex items-center gap-1 border border-border px-1.5 py-0.5 font-mono text-[0.5625rem] text-muted-foreground"
+                class="mt-1 inline-flex items-center gap-1 rounded-md border border-border px-1.5 py-0.5 font-mono text-[0.5625rem] text-muted-foreground"
               >
                 <Lock class="h-2.5 w-2.5" :stroke-width="2" /> 餐厅 Lv.{{ slot.unlockLevel }} 解锁
               </span>
               <span
                 v-else-if="slot.dishId"
-                class="mt-1 inline-flex items-center gap-1 border border-emerald-500/60 px-1.5 py-0.5 font-mono text-[0.5625rem] text-emerald-600"
+                class="mt-1 inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 font-mono text-[0.5625rem] font-semibold"
+                :class="slot.count > 0 ? 'bg-emerald-100/80 text-emerald-700' : 'bg-muted text-muted-foreground'"
               >{{ slot.count > 0 ? '供应中' : '已售罄' }}</span>
             </div>
 
@@ -331,21 +333,21 @@ onMounted(() => load(false));
       </div>
 
       <!-- 加成与收益 -->
-      <div class="flex flex-col border border-border bg-muted/30 p-4">
+      <div class="flex flex-col overflow-hidden rounded-xl border border-border bg-card p-4">
         <span class="flex items-center gap-1.5 font-mono text-[0.625rem] font-bold uppercase tracking-[0.1em] text-muted-foreground">
-          <TrendingUp class="h-3.5 w-3.5" :stroke-width="1.8" /> 餐厅加成
+          <TrendingUp class="h-3.5 w-3.5 text-orange-500" :stroke-width="1.8" /> 餐厅加成
         </span>
 
         <div class="mt-3 grid grid-cols-2 gap-2">
-          <div class="border border-border/70 bg-card px-3 py-2">
+          <div class="rounded-lg border border-amber-200/60 bg-gradient-to-br from-amber-50 to-white px-3 py-2">
             <p class="font-mono text-[0.5625rem] uppercase tracking-[0.08em] text-muted-foreground">
               菜品金币加成
             </p>
-            <p class="mt-1 font-display text-lg font-bold leading-none tabular-nums text-accent">
+            <p class="mt-1 font-display text-lg font-bold leading-none tabular-nums text-orange-500">
               {{ dish.bonus ? `${dish.bonus.coinPercent >= 0 ? '+' : ''}${dish.bonus.coinPercent}%` : '—' }}
             </p>
           </div>
-          <div class="border border-border/70 bg-card px-3 py-2">
+          <div class="rounded-lg border border-amber-200/60 bg-gradient-to-br from-amber-50 to-white px-3 py-2">
             <p class="font-mono text-[0.5625rem] uppercase tracking-[0.08em] text-muted-foreground">
               菜品经验加成
             </p>
@@ -355,13 +357,13 @@ onMounted(() => load(false));
           </div>
         </div>
 
-        <div class="mt-2 border border-border/70 bg-card px-3 py-2.5">
+        <div class="mt-2 rounded-lg border border-border/70 bg-muted/30 px-3 py-2.5">
           <p class="font-mono text-[0.5625rem] uppercase tracking-[0.08em] text-muted-foreground">
             每小时预估收益
           </p>
           <div class="mt-1.5 flex flex-wrap items-baseline gap-x-4 gap-y-1">
             <span class="flex items-baseline gap-1">
-              <span class="font-display text-lg font-bold leading-none tabular-nums text-accent">{{ dish.hourly ? fmtWan(dish.hourly.coin) : '—' }}</span>
+              <span class="font-display text-lg font-bold leading-none tabular-nums text-orange-500">{{ dish.hourly ? fmtWan(dish.hourly.coin) : '—' }}</span>
               <span class="text-[0.625rem] text-muted-foreground">金币</span>
             </span>
             <span class="flex items-baseline gap-1">
@@ -371,7 +373,7 @@ onMounted(() => load(false));
           </div>
         </div>
 
-        <div class="mt-2 flex items-center justify-between border border-border/70 bg-card px-3 py-2.5">
+        <div class="mt-2 flex items-center justify-between rounded-lg border border-border/70 bg-muted/30 px-3 py-2.5">
           <span class="font-mono text-[0.5625rem] uppercase tracking-[0.08em] text-muted-foreground">剩余经营时间</span>
           <span class="font-display text-base font-bold leading-none tabular-nums">{{ remainText }}</span>
         </div>
@@ -380,14 +382,16 @@ onMounted(() => load(false));
     </div>
 
     <!-- 菜系菜谱 -->
-    <div class="border border-border bg-card">
-      <header class="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-2.5">
+    <div class="overflow-hidden rounded-xl border border-border bg-card">
+      <header class="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-gradient-to-r from-amber-100/70 via-orange-100/40 to-rose-100/40 px-4 py-2.5">
         <div class="flex items-center gap-2">
-          <ChefHat class="h-4 w-4 text-accent" :stroke-width="1.8" />
+          <span class="grid h-7 w-7 place-items-center rounded-lg bg-orange-500/15 text-orange-600">
+            <ChefHat class="h-4 w-4" :stroke-width="1.8" />
+          </span>
           <span class="text-sm font-semibold">{{ cuisineLabel }}菜系</span>
         </div>
-        <span class="font-mono text-[0.625rem] text-muted-foreground">
-          已解锁 <span class="font-bold text-foreground tabular-nums">{{ unlockedDishes.length }}</span>
+        <span class="rounded-md bg-amber-50 px-1.5 py-0.5 font-mono text-[0.625rem] text-amber-800">
+          已解锁 <span class="font-bold tabular-nums">{{ unlockedDishes.length }}</span>
           <template v-if="lockedDishes.length"> · 待解锁 {{ lockedDishes.length }}</template>
         </span>
       </header>
@@ -396,11 +400,11 @@ onMounted(() => load(false));
         <div
           v-for="item in dish.dishes"
           :key="item.dishId"
-          class="min-w-0"
-          :class="item.unlocked ? '' : 'opacity-45 grayscale'"
+          class="min-w-0 overflow-hidden rounded-lg border transition-all"
+          :class="item.unlocked ? 'border-amber-300/50 bg-gradient-to-b from-amber-50/60 to-white' : 'border-border/60 bg-muted/30 opacity-45 grayscale'"
         >
-          <div class="relative grid aspect-square w-full place-items-center overflow-hidden border border-border bg-muted/40">
-            <span class="absolute left-0 top-0 z-10 bg-foreground px-1 py-0.5 font-mono text-[0.5rem] font-bold leading-none text-background">
+          <div class="relative grid aspect-square w-full place-items-center overflow-hidden bg-muted/40">
+            <span class="absolute left-0 top-0 z-10 rounded-br-md px-1 font-mono text-[0.5rem] font-bold leading-4" :class="item.unlocked ? 'bg-rose-500 text-white' : 'bg-card/90 text-muted-foreground'">
               {{ item.level }}
             </span>
             <img
@@ -412,7 +416,7 @@ onMounted(() => load(false));
             />
             <span v-else class="font-display text-sm font-bold text-foreground/60">{{ item.name.slice(0, 1) }}</span>
           </div>
-          <p class="mt-1 truncate text-center text-[0.5625rem] leading-tight">{{ item.name }}</p>
+          <p class="truncate px-0.5 py-1 text-center text-[0.5625rem] leading-tight" :class="item.unlocked ? 'font-medium' : 'text-muted-foreground'">{{ item.name }}</p>
         </div>
       </div>
     </div>

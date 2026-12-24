@@ -270,7 +270,7 @@ async function confirmDelete() {
     </header>
 
     <div class="flex flex-wrap items-end justify-between gap-4 px-5 pt-4">
-      <Tabs :model-value="kind" :tabs="kindTabs" class="min-w-[220px]" @update:model-value="switchKind" />
+      <Tabs :model-value="kind" :tabs="kindTabs" class="max-w-[220px]" @update:model-value="switchKind" />
       <div class="flex flex-wrap gap-2 pb-0.5">
         <Button size="sm" @click="openGenerate('single')">
           <Plus class="h-4 w-4" /> 生成卡密

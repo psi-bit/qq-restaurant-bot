@@ -81,6 +81,8 @@ function buildDexView(record) {
           familyId: Number(dish.family_id) || 0,
           sellPrice: Number(dish.sell_price) || 0,
           expReward: Number(dish.exp_reward) || 0,
+          stockCost: Number(dish.stock_cost) || 0,
+          cuisine: dish.cuisine || '',
           learned: learned.has(dishId),
           // 等级不够时卡片标灰并提示还差多少级
           reachable: level >= (Number(dish.required_restaurant_level) || 1),

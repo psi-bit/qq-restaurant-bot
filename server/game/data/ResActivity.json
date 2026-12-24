@@ -1,0 +1,20 @@
+[
+ {
+  "activity_id": 2026121001,
+  "enabled": 1,
+  "template_type": 1,
+  "start_time": {
+   "seconds": 1796832000
+  },
+  "end_time": {
+   "seconds": 1799942399
+  },
+  "unlock_feature_id": 27,
+  "hud_sort": 1,
+  "main_image": "activity/share-puzzle/texture/T_SharePuzzle_BoardComplete",
+  "share_card_id": 3,
+  "title_text_key": "Activity_Puzzle_Test_Title",
+  "rule_text_key": "Activity_Puzzle_Test_Rules",
+  "reward_name_text_key": "Activity_Puzzle_Test_Reward"
+ }
+]

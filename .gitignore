@@ -12,11 +12,15 @@ __pycache__/
 /data/
 /certs/
 config/mail.json
+config/notification.json
 server/game/frames.json
 .workbuddy/
 
 # 本地备份与验证数据（内含真实会话令牌与 session-secret，严禁入库）
 /.backup/
+
+# 图片生成临时目录（ImageGen 中间产物）
+/generated-images/
 
 # 日志
 *.log

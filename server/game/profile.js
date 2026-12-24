@@ -5,17 +5,19 @@
 'use strict';
 
 const gameConfig = require('./config');
-const { gourmetName } = require('./gourmet');
+const { gourmetName, isGourmet } = require('./gourmet');
 
 const levelRows = require('./data/ResLevel.json');
 const decorRows = require('./data/ResRestDecorLevel.json');
 const starRows = require('./data/ResRestStar.json');
 const taskRows = require('./data/ResTask.json');
 const itemRows = require('./data/ResItem.json');
+const dishRows = require('./data/ResDish.json');
 
 const levelByLevel = new Map(levelRows.map((r) => [Number(r.level), r]));
 const itemById = new Map(itemRows.map((r) => [Number(r.item_id), r]));
 const taskById = new Map(taskRows.map((r) => [Number(r.task_id), r]));
+const dishById = new Map(dishRows.map((r) => [Number(r.dish_id), r]));
 
 // 客户端 TaskModel.taskTypeFromGroup：1 每日 / 2 成长 / 3 邀请 / 4 分享 / 5 进群 / 6 频道
 const TASK_TYPE = { 1: 'daily', 2: 'growth', 3: 'invite', 4: 'share', 5: 'deploy', 6: 'channel' };
@@ -23,7 +25,12 @@ const TASK_TYPE = { 1: 'daily', 2: 'growth', 3: 'invite', 4: 'share', 5: 'deploy
 const STATE_TEXT = { 1: 'in_progress', 2: 'completed', 3: 'claimed' };
 
 const REWARD_NAME = { '1/1': '金币', '1/2': '点券', '1/3': '点券', '3/0': '经验' };
-const REWARD_ICON = { '1/3': '/dex/currency-3-v2.png', '1/2': '/dex/currency-3-v2.png' };
+const REWARD_ICON = {
+  '1/1': '/dex/currency-1-coin.png',   // 金币
+  '1/3': '/dex/currency-3-v2.png',     // 点券
+  '1/2': '/dex/currency-3-v2.png',     // 点券
+  '3/0': '/dex/exp.png',               // 经验
+};
 
 function num(v, fallback = 0) {
   const n = Number(v);
@@ -36,30 +43,69 @@ function rewardMeta(w) {
   const count = num(w && w.count);
   const key = `${kind}/${asset}`;
   let name = REWARD_NAME[key];
+  let icon = REWARD_ICON[key] || null;
   if (!name && kind === 2) {
     name = gourmetName(asset) || (itemById.get(asset) || {}).name || `道具 ${asset}`;
+    // 大胃王等道具：贴 /item/<id>.png 图标（与商城一致）
+    if (isGourmet(asset)) icon = `/item/${asset}.png`;
   }
   return {
     kind, asset, count,
     name: name || `奖励 ${key}`,
-    icon: REWARD_ICON[key] || null,
+    icon,
   };
 }
 
-/** 下一级解锁内容：ResLevel effects（text / tip_text / type:dish 的菜名） */
+/** Buffer 参数展开：扩建次数提升的 {before}→{after} 等 */
+function bufferParams(e) {
+  const out = [];
+  for (const p of (e && e.params) || []) {
+    const data = p && p.data;
+    if (Array.isArray(data)) {
+      for (const b of data) out.push(Number(b));
+    } else if (Buffer.isBuffer(data)) {
+      for (const b of data) out.push(Number(b));
+    }
+  }
+  return out;
+}
+
+/** 下一级解锁内容：ResLevel effects（扩建/大胃王饭量/新菜谱，含菜名与售价） */
 function unlocksOf(level) {
   const row = levelByLevel.get(level);
   if (!row) return [];
   const out = [];
   for (const e of (row.effects || [])) {
     if (e.type === 'dish') {
-      const ids = (e.ids || []).slice(0, 4);
-      out.push({ text: '解锁新菜谱', tip: ids.length ? `${ids.length} 道新菜` : '' });
+      const ids = (e.ids || []).map(Number);
+      const dishes = ids
+        .map((id) => dishById.get(id))
+        .filter(Boolean)
+        .map((d) => ({
+          dishId: Number(d.dish_id),
+          name: d.display_name || `菜 ${d.dish_id}`,
+          level: Number(d.required_restaurant_level),
+          cost: Number(d.stock_cost) || 0,      // 成本（备菜）
+          price: Number(d.sell_price) || 0,     // 售价
+          exp: Number(d.exp_reward) || 0,       // 经验
+          cuisine: d.cuisine || '',
+          icon: d.icon_path ? `/caipu/${d.dish_id}.png` : null,
+        }));
+      out.push({ kind: 'dish', text: '解锁新菜谱', tip: `${dishes.length} 道新菜`, dishes });
     } else if (e.text) {
-      out.push({ text: e.text, tip: e.tip_text || '' });
+      const params = bufferParams(e);
+      let tip = e.tip_text || '';
+      // 用 params 填充 {before} / {after} 等占位
+      if (params.length) {
+        tip = tip.replace(/\{before\}/g, String(params[0] ?? ''))
+          .replace(/\{after\}/g, String(params[1] ?? ''));
+      }
+      const kind = /扩建/.test(e.text) ? 'expand'
+        : /大胃王|饭量/.test(e.text) ? 'foodie' : 'effect';
+      out.push({ kind, text: e.text, tip, params });
     }
   }
-  return out.slice(0, 6);
+  return out.slice(0, 8);
 }
 
 /** 任务状态 + 定义 + 配置奖励 → 面板行 */

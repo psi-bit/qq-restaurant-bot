@@ -14,6 +14,7 @@ const FLOWS_FILE = path.join(ROOT, 'app', 'capture', 'flows.jsonl');
 const { GOURMET_ITEMS, gourmetName } = require('./gourmet');
 const gameConfig = require('./config');
 const gameVersion = require('./version');
+const notify = require('../notify');
 const HEARTBEAT_MS = 5000;
 const RETRY_MS = 8000;
 const APPID = '28960';
@@ -501,6 +502,132 @@ const FRIEND_PROP_FIELDS = {
   startStealMs: 23, startHireTm: 25, inWhitelist: 26,
 };
 
+/** 邮件列表（CSMailList.res）：{1: repeated Mail{1 mailId,2 type,4 title,5 body,8 sentAt,9 expireAt,10 unread,11 attachments{1 type,2 id,3 count}}} */
+function parseMails(buf) {
+  let fields;
+  try { fields = proto.parseFrame(buf); } catch { return []; }
+  const out = [];
+  for (const f of fields.filter((x) => x.field === 1 && x.children)) {
+    const num = (n) => { const c = f.children.find((x) => x.field === n && x.wire === 0); return c ? Number(c.value) || 0 : 0; };
+    const str = (n) => { const c = f.children.find((x) => x.field === n && x.bytes); return c ? c.bytes.toString('utf8') : ''; };
+    const mailId = num(1);
+    if (!mailId) continue;
+    const attachments = f.children.filter((x) => x.field === 11 && x.children).map((a) => {
+      const g = (n) => { const c = a.children.find((x) => x.field === n && x.wire === 0); return c ? Number(c.value) || 0 : 0; };
+      return { type: g(1), id: g(2), count: g(3) };
+    });
+    out.push({
+      mailId,
+      type: num(2),
+      title: str(4),
+      body: str(5),
+      sentAt: num(8) || null,
+      expireAt: num(9) || null,
+      unread: num(10) === 1,
+      attachments,
+    });
+  }
+  return out;
+}
+
+/** 系统公告（CSNoticeList.res）：{1: repeated Notice{1 id, 2 title, 3 content(html), 6 publishedAt, 7 expireAt, 8 state}} */
+function parseNotices(buf) {
+  let fields;
+  try { fields = proto.parseFrame(buf); } catch { return []; }
+  const out = [];
+  for (const f of fields.filter((x) => x.field === 1 && x.children)) {
+    const num = (n) => { const c = f.children.find((x) => x.field === n && x.wire === 0); return c ? Number(c.value) || 0 : 0; };
+    const str = (n) => { const c = f.children.find((x) => x.field === n && x.bytes); return c ? c.bytes.toString('utf8') : ''; };
+    const noticeId = num(1);
+    const title = str(2);
+    const content = str(3);
+    if (!noticeId && !title) continue;
+    out.push({ noticeId, title, content, publishedAt: num(6) || null, expireAt: num(7) || null, state: num(8) });
+  }
+  return out;
+}
+
+/** 单个活动视图（STActivityView，客户端 index7.ts proto 定义） */
+function parseActivityView(entry) {
+  const c = entry.children || [];
+  const num = (n) => {
+    const hit = c.find((x) => x.field === n && x.wire === 0);
+    return hit ? Number(hit.text != null ? hit.text : hit.value) || 0 : 0;
+  };
+  const flag = (n) => num(n) === 1;
+  const str = (n) => {
+    const hit = c.find((x) => x.field === n && x.wire === 2 && x.bytes);
+    return hit ? hit.bytes.toString('utf8') : '';
+  };
+  const stages = c.filter((x) => x.field === 6 && x.children).map((s) => {
+    const g = (n) => {
+      const hit = s.children.find((x) => x.field === n && x.wire === 0);
+      return hit ? Number(hit.text != null ? hit.text : hit.value) || 0 : 0;
+    };
+    return { stageId: g(1), claimCount: g(2), claimable: g(3) === 1 };
+  });
+  const redDots = {};
+  for (const m of c.filter((x) => x.field === 14 && x.children)) {
+    const keyField = m.children.find((x) => x.field === 1 && x.wire === 0);
+    const valField = m.children.find((x) => x.field === 2 && x.children);
+    if (!keyField) continue;
+    const isShow = valField ? valField.children.some((x) => x.field === 1 && x.wire === 0 && Number(x.value) === 1) : false;
+    redDots[String(keyField.text != null ? keyField.text : keyField.value)] = { isShow };
+  }
+  return {
+    activityId: num(1),
+    progress: num(2),
+    maxTarget: num(3),
+    seenProgress: num(4),
+    unlocked: flag(5),
+    stages,
+    giftReceived: flag(7),
+    inviteeCount: num(8),
+    pendingWelcomePopup: flag(9),
+    shareSig: str(10),
+    firstPieceSource: num(11),
+    puzzlePieces: num(12),
+    puzzlePieceCount: num(13),
+    redDots,
+  };
+}
+
+/** 活动列表（CSActivityList.res）：{1: repeated STActivityView activities, 2: repeated STActivityView pendingWelcomes} */
+function parseActivityList(buf) {
+  let fields;
+  try { fields = proto.parseFrame(buf); } catch { return { activities: [], pendingWelcomes: [] }; }
+  const pick = (n) => fields.filter((f) => f.field === n && f.children).map(parseActivityView);
+  return { activities: pick(1), pendingWelcomes: pick(2) };
+}
+
+/** 活动邀请记录（CSActivityInviteeList.res）：{1: repeated STInvitee{1 nickname, 2 avatar, 3 profileSynced}} */
+function parseActivityInvitees(buf) {
+  let fields;
+  try { fields = proto.parseFrame(buf); } catch { return []; }
+  return fields.filter((f) => f.field === 1 && f.children).map((f) => {
+    const num = (n) => {
+      const hit = f.children.find((x) => x.field === n && x.wire === 0);
+      return hit ? Number(hit.text != null ? hit.text : hit.value) || 0 : 0;
+    };
+    const str = (n) => {
+      const hit = f.children.find((x) => x.field === n && x.wire === 2 && x.bytes);
+      return hit ? hit.bytes.toString('utf8') : '';
+    };
+    return { nickname: str(1), avatar: str(2), profileSynced: num(3) };
+  });
+}
+
+/** 活动档位奖励（CSActivityClaim.res field 1 → ResTaskReward{1 kind, 2 assetId, 3 count}） */
+function parseActivityRewards(fields) {
+  return (fields || []).filter((f) => f.field === 1 && f.children).map((f) => {
+    const g = (n) => {
+      const hit = f.children.find((x) => x.field === n && x.wire === 0);
+      return hit ? Number(hit.text != null ? hit.text : hit.value) || 0 : 0;
+    };
+    return { kind: g(1), assetId: g(2), count: g(3) };
+  });
+}
+
 function parseFriendBatch(buf) {
   let fields;
   try { fields = proto.parseFrame(buf); } catch { return null; }
@@ -792,16 +919,21 @@ function parseMenuReply(buf) {
       if (f.field === 7 && f.children) {
         const menuNode = f.children.find((c) => c.field === 11 && c.wire === 2);
         if (menuNode) {
-          const slots = (menuNode.children || [])
-            .filter((c) => c.field === 4 && c.children)
+          const slotNodes = (menuNode.children || []).filter((c) => c.field === 4 && c.children);
+          const cur = f.children.find((c) => c.field === 9 && c.children);
+          const goldNode = cur && cur.children.find((c) => c.field === 2 && c.wire === 0);
+          const gold = goldNode ? Number(goldNode.value) : null;
+          // 只有 f4 槽位才是菜单；f11 里是别的子字段（如 CSRestLearnDish.res 的 f11{3:{...}}）≠ 空菜单，不能清掉本地
+          if (!slotNodes.length && menuNode.children && menuNode.children.length) {
+            return { menu: null, gold };
+          }
+          const slots = slotNodes
             .map((c) => {
               const g = (n) => Number((c.children.find((x) => x.field === n && x.wire === 0) || {}).value) || 0;
               return { slotId: g(1), dishId: g(2), count: g(3) };
             })
             .filter((s) => s.dishId > 0 && s.slotId > 0);
-          const cur = f.children.find((c) => c.field === 9 && c.children);
-          const goldNode = cur && cur.children.find((c) => c.field === 2 && c.wire === 0);
-          return { menu: slots, gold: goldNode ? Number(goldNode.value) : null };
+          return { menu: slots, gold };
         }
       }
       if (f.children) {
@@ -1268,6 +1400,8 @@ class GameAccountSession {
       if (!sessionActive || this.stopped) return;
       store.patchRuntime(this.id, { status: 'offline', lastError: '连接已断开，正在重连' });
       this.emit('warn', '游戏连接已断开，正在自动重连');
+      // 掉线通知（QMsg）：已绑定 API Key 时推送一次
+      notify.notifyOffline().catch(() => {});
       this.scheduleRetry();
     });
 
@@ -1516,6 +1650,122 @@ class GameAccountSession {
       this.emit('warn', `[任务]任务状态同步失败：${err.message}`);
     }
     return out;
+  }
+
+  /** 邮件列表：CSMailList.req 空体 → CSMailList.res（2026-12-25 01:46:54 抓包） */
+  async mailList() {
+    const res = await this.restCall('CSMailList.req', Buffer.alloc(0), 'CSMailList.res', 8000);
+    const mails = parseMails(res);
+    store.patchRuntime(this.id, { mails, mailsAt: new Date().toISOString() });
+    return mails;
+  }
+
+  /**
+   * 领取邮件附件：CSDrawAttach.req {1: bytes( varint(mailId) )}（抓包实证 body 0a 01 03 = 邮件 3）。
+   * 回包先给奖励 {1 type, 2 id, 3 count} 再跟 ClientDelta；领取后重拉一次列表刷新未读/状态。
+   */
+  async drawMailAttach(mailId) {
+    const id = Number(mailId) || 0;
+    if (!id) throw new Error('缺少邮件 ID');
+    const body = proto.serialize([{ field: 1, wire: 2, bytes: proto.writeVarint(id) }]);
+    const res = await this.restCall('CSDrawAttach.req', body, 'CSDrawAttach.res', 10000);
+    let reward = null;
+    try {
+      const r = proto.parseFrame(res).find((x) => x.field === 2 && x.children);
+      if (r) {
+        const g = (n) => { const c = r.children.find((x) => x.field === n && x.wire === 0); return c ? Number(c.value) || 0 : 0; };
+        reward = { type: g(1), id: g(2), count: g(3) };
+      }
+    } catch { /* 回包奖励解析失败不影响已领取事实 */ }
+    this.emit('normal', `[邮件]已领取邮件 ${id} 的附件奖励`);
+    const fresh = await this.mailList().catch(() => null);
+    const base = Array.isArray(fresh) ? fresh : ((store.find(this.id) || {}).mails || []);
+    // 领取即视为已读：即便服务端仍回传 unread=1，本地也标 false，自动任务不会反复领同一封
+    const mails = base.map((m) => (Number(m.mailId) === id ? { ...m, unread: false } : m));
+    store.patchRuntime(this.id, { mails });
+    return { ok: true, mailId: id, reward, mails };
+  }
+
+  /** 删除邮件：CSDelMail.req {1: bytes(varint mailId), 2: 0}（抓包实证 body 0a 01 03 10 00） */
+  async delMail(mailId) {
+    const id = Number(mailId) || 0;
+    if (!id) throw new Error('缺少邮件 ID');
+    const body = proto.serialize([
+      { field: 1, wire: 2, bytes: proto.writeVarint(id) },
+      { field: 2, wire: 0, value: 0 },
+    ]);
+    await this.restCall('CSDelMail.req', body, 'CSDelMail.res', 10000);
+    const mails = await this.mailList().catch(() => null);
+    if (!mails) {
+      const rec = store.find(this.id) || {};
+      const left = (rec.mails || []).filter((m) => Number(m.mailId) !== id);
+      store.patchRuntime(this.id, { mails: left });
+    }
+    this.emit('normal', `[邮件]已删除邮件 ${id}`);
+    return { ok: true, mailId: id, mails: mails || (store.find(this.id) || {}).mails || [] };
+  }
+
+  /** 系统公告：CSNoticeList.req 空体 → CSNoticeList.res（进游戏时客户端自动拉一次） */
+  async noticeList() {
+    const res = await this.restCall('CSNoticeList.req', Buffer.alloc(0), 'CSNoticeList.res', 8000);
+    const notices = parseNotices(res);
+    store.patchRuntime(this.id, { notices, noticesAt: new Date().toISOString() });
+    return notices;
+  }
+
+  /** 活动列表：CSActivityList.req 空体 → CSActivityList.res（集拼图等活动，客户端进游戏/打开活动页时拉取） */
+  async activityList() {
+    const res = await this.restCall('CSActivityList.req', Buffer.alloc(0), 'CSActivityList.res', 8000);
+    const parsed = parseActivityList(res);
+    store.patchRuntime(this.id, {
+      activities: parsed.activities,
+      pendingWelcomes: parsed.pendingWelcomes,
+      activitiesAt: new Date().toISOString(),
+    });
+    return parsed;
+  }
+
+  /** 活动邀请记录：CSActivityInviteeList.req {1: activityId} → {1: repeated STInvitee} */
+  async activityInvitees(activityId) {
+    const id = Number(activityId) || 0;
+    if (!id) throw new Error('缺少活动 ID');
+    const body = proto.serialize([{ field: 1, wire: 0, value: id }]);
+    const res = await this.restCall('CSActivityInviteeList.req', body, 'CSActivityInviteeList.res', 8000);
+    const invitees = parseActivityInvitees(res);
+    const rec = store.find(this.id) || {};
+    const at = new Date().toISOString();
+    store.patchRuntime(this.id, {
+      activityInvitees: { ...(rec.activityInvitees || {}), [id]: { activityId: id, invitees, at } },
+    });
+    return { activityId: id, invitees, at };
+  }
+
+  /** 领取活动档位奖励：CSActivityClaim.req {1: activityId, 2: stageId} → res {1: rewards, 2: activity} */
+  async claimActivityStage(activityId, stageId) {
+    const aid = Number(activityId) || 0;
+    const sid = Number(stageId) || 0;
+    if (!aid || !sid) throw new Error('缺少活动或档位 ID');
+    const body = proto.serialize([
+      { field: 1, wire: 0, value: aid },
+      { field: 2, wire: 0, value: sid },
+    ]);
+    const res = await this.restCall('CSActivityClaim.req', body, 'CSActivityClaim.res', 10000);
+    const fields = proto.parseFrame(res);
+    const rewards = parseActivityRewards(fields);
+    const actField = fields.find((f) => f.field === 2 && f.children);
+    const updated = actField ? parseActivityView(actField) : null;
+    let activities = null;
+    try {
+      const fresh = await this.activityList();
+      activities = fresh.activities;
+    } catch { /* 重拉失败时用回包活动覆盖本地缓存 */ }
+    if (!activities && updated) {
+      const rec = store.find(this.id) || {};
+      activities = (rec.activities || []).map((a) => (Number(a.activityId) === aid ? updated : a));
+      store.patchRuntime(this.id, { activities });
+    }
+    this.emit('normal', `[活动]已领取活动 ${aid} 第 ${sid} 档奖励`);
+    return { ok: true, activityId: aid, stageId: sid, rewards, activity: updated, activities: activities || [] };
   }
 
   /**
@@ -1950,6 +2200,26 @@ class GameAccountSession {
     };
   }
 
+  /**
+   * 学习新菜：CSRestLearnDish.req {1: dishId}（抓包 2026-12-25 01:40:18 实证 body 08f0ac06 = 104048）。
+   * 客户端「学习并替换」顺序：CSRestLearnDish → CSRestDiscardDishStock → CSRestBuyDishStock；
+   * 不先学新菜，未解锁的高级菜在 BuyDishStock 会被拒。回包 f11 无槽位，不能当菜单覆盖。
+   */
+  async learnDish(dishId) {
+    const id = Number(dishId) || 0;
+    if (!id) throw new Error('缺少菜品 ID');
+    const body = proto.serialize([{ field: 1, wire: 0, value: id }]);
+    const res = await this.restCall('CSRestLearnDish.req', body, 'CSRestLearnDish.res', 12000);
+    const record = store.find(this.id) || {};
+    const list = Array.isArray(record.learnedDishes) ? record.learnedDishes.map(Number) : [];
+    if (!list.includes(id)) list.push(id);
+    store.patchRuntime(this.id, { learnedDishes: list });
+    const d = require('./dish').dishById(id);
+    const name = (d && d.name) || String(id);
+    this.emit('normal', `[学习菜品]已学会新菜：${name}`);
+    return { ok: true, dishId: id, name, bytes: res.length };
+  }
+
   /** 移除单个槽位的菜品：CSRestDiscardDishStock.req {1: dishId, 2: slotId} */
   async removeSlotDish(dishId, slotId) {
     const body = proto.serialize([
@@ -2203,41 +2473,73 @@ class GameAccountSession {
       : Promise.resolve(null);
     const res = await this.restCall('CSRestRenewStaff.req', body, 'CSRestRenewStaff.res', 15000);
 
-    // SCRestStaffRenewResult.ntf：repeated 2 {1 员工 id, 4 本次花费}
+    // CSRestRenewStaff.res {1: repeated STRestStaffRenewResult results, 2: bool pending}
+    // 未 pending 时结果直接随 res 返回（不会有 ntf）；pending 时只会给 failed 标记，结果随后由
+    // SCRestStaffRenewResult.ntf {1: failed, 2: repeated STRestStaffRenewResult} 补齐。
+    // STRestStaffRenewResult {1 员工 id, 2 结果码(0成功), 3 员工快照, 4 本次花费}
+    const parseItems = (fields, fieldNo) => (fields || [])
+      .filter((x) => x.field === fieldNo && x.children)
+      .map((item) => {
+        const idField = item.children.find((x) => x.field === 1 && x.wire === 0);
+        const codeField = item.children.find((x) => x.field === 2 && x.wire === 0);
+        const price = item.children.find((x) => x.field === 4 && x.wire === 0);
+        return {
+          id: idField ? String(idField.text) : '',
+          code: codeField ? Number(codeField.value) || 0 : 0,
+          cost: price ? Number(price.text) || 0 : 0,
+        };
+      })
+      .filter((x) => x.id);
+
+    const resFields = proto.parseFrame(res);
+    const pendingField = resFields.find((x) => x.field === 2 && x.wire === 0);
+    const pending = Boolean(pendingField && Number(pendingField.value));
+
+    let items = parseItems(resFields, 1);
+    if (pending) {
+      // pending 时只有 res 为空结果或需要补全，才等 ntf；超时不代表失败
+      const ntf = await ntfWait;
+      if (ntf) {
+        try {
+          const ntfItems = parseItems(proto.parseFrame(ntf), 2);
+          if (ntfItems.length) items = items.length ? items.concat(ntfItems) : ntfItems;
+        } catch { /* ignore */ }
+      }
+    }
+
     let cost = 0;
     let renewed = 0;
     const renewCost = new Map();
-    const ntf = await ntfWait;
-    if (ntf) {
-      try {
-        const fields = proto.parseFrame(ntf);
-        for (const item of fields.filter((x) => x.field === 2 && x.children)) {
-          const idField = item.children.find((x) => x.field === 1 && x.wire === 0);
-          const price = item.children.find((x) => x.field === 4 && x.wire === 0);
-          const one = price ? Number(price.text) || 0 : 0;
-          const staffId = idField ? String(idField.text) : '';
-          if (staffId) renewCost.set(staffId, one);
-          cost += one;
-          renewed += 1;
-        }
-      } catch { /* ignore */ }
+    const failedItems = [];
+    for (const item of items) {
+      if (item.code !== 0) { failedItems.push(item); continue; }
+      renewCost.set(item.id, item.cost);
+      cost += item.cost;
+      renewed += 1;
     }
 
     const settled = await this.settleStaff(res, null);
-    for (const id of list) {
-      const entry = settled.staff.find((s) => String(s.id) === id) || before.find((s) => String(s.id) === id) || { id };
-      const uid = entry.uid && String(entry.uid) !== '0' ? String(entry.uid) : String(id);
-      const spent = renewCost.has(String(id)) ? renewCost.get(String(id)) : (Number(entry.price) || 0);
-      this.emit('normal', `[好友续约]成功给${uid}续约雇佣合同，花费了${spent}金币。`);
+    if (renewed) {
+      for (const id of list) {
+        if (failedItems.some((f) => f.id === id) || !renewCost.has(id)) continue;
+        const entry = settled.staff.find((s) => String(s.id) === id) || before.find((s) => String(s.id) === id) || { id };
+        const uid = entry.uid && String(entry.uid) !== '0' ? String(entry.uid) : String(id);
+        this.emit('normal', `[好友续约]成功给${uid}续约雇佣合同，花费了${renewCost.get(id)}金币。`);
+      }
     }
-    if (!renewed) {
-      this.emit('warn', `[好友续约]已提交 ${list.length} 人续约，服务端还没返回费用明细`);
+    for (const item of failedItems) {
+      this.emit('warn', `[好友续约]给员工 ${item.id} 续约失败，结果码 ${item.code}`);
+    }
+    if (!renewed && !failedItems.length) {
+      this.emit('warn', `[好友续约]已提交 ${list.length} 人续约，服务端未返回续约结果${pending ? '（等待通知超时）' : ''}`);
     }
     return {
       ok: true,
       ids: list,
       renewed,
+      failed: failedItems.map((x) => ({ id: x.id, code: x.code })),
       cost,
+      pending,
       staffSource: settled.source,
       refreshed: settled.source === 'reply',
     };
@@ -2889,7 +3191,8 @@ class GameAccountSession {
 }
 
 module.exports = { GameAccountSession, loadTemplates, buildGetAccountFrame, parseGetAccountRes, parsePkgHead, buildLoginFrame, parseLoginRes, buildUrl, waitGatewayPass, parsePlayer, parseItemUse, summarizeItemUse, formatUseLog, parseShopDefs, parseShopStates, parseShopBuy,
-  packedVarints, parseOperateRes, parseRestOperateState, parseMenuReply, parseStaffList, parseStaffDelta, parseFriendBatch, mergeFriendBatch,
+  packedVarints, parseOperateRes, parseRestOperateState, parseMenuReply, parseStaffList, parseStaffDelta, parseFriendBatch, mergeFriendBatch, parseMails, parseNotices,
+  parseActivityView, parseActivityList, parseActivityInvitees, parseActivityRewards,
   parsePetState, parsePetRecords, parseSocialRecords, parseStealDesk,
   menuFillLog, fmtDateTime, fmtRemain,
   parseDexChanged, dexStageClaimed, dexMarkClaimed, mergeDexFamilies,

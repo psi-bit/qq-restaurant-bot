@@ -92,6 +92,15 @@ function rewardIcon(r) {
   return r.icon && !rewardIconsBroken[r.icon] ? r.icon : null;
 }
 
+// 菜系简称（图鉴卡右上角徽章用）
+const CUISINE_SHORT = {
+  dong: '东', chuan: '川', yue: '粤', min: '闽', jiang: '江', zhe: '浙',
+  xi: '西', lu: '鲁', xiang: '湘', west: '西餐', dessert: '甜', bbq: '烧', hotpot: '锅',
+};
+function cuisineShort(c) {
+  return CUISINE_SHORT[c] || (c ? c.slice(0, 1).toUpperCase() : '');
+}
+
 /** 领取单个档位 / 一键领取当前菜系全部可领档位 */
 async function claim(stage, all = false) {
   if (!group.value || claiming.value) return;
@@ -119,18 +128,21 @@ onMounted(() => load(false));
 <template>
   <section class="min-w-0 space-y-3">
     <!-- 顶部：总量 + 刷新 -->
-    <header class="flex flex-wrap items-center justify-between gap-3 border border-border bg-card px-4 py-3">
+    <header class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card px-4 py-3">
       <div class="flex flex-wrap items-center gap-3">
-        <div class="flex items-center gap-2">
-          <BookMarked class="h-4 w-4 text-accent" :stroke-width="1.8" />
-          <span class="text-sm font-semibold">菜品图鉴</span>
-        </div>
-        <span class="font-mono text-[0.625rem] text-muted-foreground">
-          已解锁 <span class="font-bold text-foreground tabular-nums">{{ fmtNumber(view.totalUnlocked) }}</span>
-          / {{ fmtNumber(view.totalDishes) }} 道
+        <span class="grid h-8 w-8 place-items-center rounded-lg bg-amber-500/15 text-amber-600">
+          <BookMarked class="h-4.5 w-4.5" :stroke-width="1.8" />
         </span>
-        <span class="font-mono text-[0.625rem] text-muted-foreground">
-          总图鉴分 <span class="font-bold tabular-nums text-accent">{{ fmtNumber(view.totalPoints) }}</span>
+        <div class="flex items-center gap-2">
+          <span class="text-sm font-semibold">菜品图鉴</span>
+          <span class="rounded-md bg-muted px-1.5 py-0.5 font-mono text-[0.5625rem] text-muted-foreground">
+            已解锁 <span class="font-bold text-foreground tabular-nums">{{ fmtNumber(view.totalUnlocked) }}</span>
+            / {{ fmtNumber(view.totalDishes) }}
+          </span>
+        </div>
+        <span class="flex items-center gap-1 rounded-lg border border-amber-300/60 bg-amber-50 px-2 py-1 font-mono text-[0.625rem] text-amber-800">
+          <Sparkles class="h-3 w-3 text-amber-600" :stroke-width="2" />
+          总图鉴分 <span class="font-bold tabular-nums">{{ fmtNumber(view.totalPoints) }}</span>
         </span>
         <span class="font-mono text-[0.625rem] text-muted-foreground">餐厅 Lv.{{ view.level }}</span>
       </div>
@@ -152,7 +164,7 @@ onMounted(() => load(false));
       </div>
     </header>
 
-    <div v-if="error" class="flex items-center gap-2 border border-destructive/40 bg-destructive/5 px-4 py-3 text-xs text-destructive">
+    <div v-if="error" class="flex items-center gap-2 rounded-xl border border-destructive/40 bg-destructive/5 px-4 py-3 text-xs text-destructive">
       <CircleAlert class="h-4 w-4 shrink-0" /> {{ error }}
     </div>
 
@@ -162,26 +174,26 @@ onMounted(() => load(false));
         v-for="g in groups"
         :key="g.id"
         type="button"
-        class="group flex flex-col items-start gap-1 border px-3 py-2 text-left transition-colors duration-200 ease-out-quart"
+        class="group flex flex-col items-start gap-1 rounded-xl border px-3 py-2 text-left transition-all duration-200 ease-out-quart"
         :class="activeId === g.id
-          ? 'border-primary bg-primary text-white'
-          : (g.unlocked ? 'border-border bg-card hover:bg-muted' : 'border-border/60 bg-muted/40 text-muted-foreground hover:bg-muted')"
+          ? 'border-amber-400 bg-gradient-to-br from-amber-500 to-orange-500 text-white shadow-[0_2px_10px_rgb(245_158_11/0.3)]'
+          : (g.unlocked ? 'border-border bg-card hover:border-amber-300/60 hover:bg-amber-50/50' : 'border-border/60 bg-muted/40 text-muted-foreground hover:bg-muted')"
         @click="pick(g.id)"
       >
         <span class="flex w-full items-center justify-between gap-1">
           <span class="truncate text-[0.8125rem] font-semibold">{{ g.name }}</span>
           <span
             class="shrink-0 font-mono text-[0.5rem]"
-            :class="activeId === g.id ? 'text-background/70' : (g.unlocked ? 'text-accent' : 'text-muted-foreground')"
+            :class="activeId === g.id ? 'text-white/80' : (g.unlocked ? 'text-amber-600' : 'text-muted-foreground')"
           >{{ g.unlocked }}/{{ g.total }}</span>
         </span>
         <span
-          class="h-0.5 w-full overflow-hidden"
-          :class="activeId === g.id ? 'bg-background/25' : 'bg-muted'"
+          class="h-1 w-full overflow-hidden rounded-full"
+          :class="activeId === g.id ? 'bg-white/25' : 'bg-muted'"
         >
           <span
-            class="block h-full transition-[width] duration-300"
-            :class="activeId === g.id ? 'bg-background' : 'bg-accent'"
+            class="block h-full rounded-full transition-[width] duration-300"
+            :class="activeId === g.id ? 'bg-white' : 'bg-amber-500'"
             :style="{ width: `${g.percent}%` }"
           />
         </span>
@@ -190,8 +202,8 @@ onMounted(() => load(false));
 
     <template v-if="group">
       <!-- 图鉴分 + 档位奖励 -->
-      <div class="border border-border bg-card">
-        <div class="flex flex-wrap items-end justify-between gap-3 border-b border-border px-4 py-3">
+      <div class="overflow-hidden rounded-xl border border-border bg-card">
+        <div class="flex flex-wrap items-end justify-between gap-3 border-b border-border bg-gradient-to-r from-amber-100/70 via-orange-100/40 to-rose-100/40 px-4 py-3">
           <div class="flex items-end gap-3">
             <div>
               <p class="font-mono text-[0.5625rem] uppercase tracking-[0.1em] text-muted-foreground">{{ group.name }} · 图鉴分</p>
@@ -355,17 +367,17 @@ onMounted(() => load(false));
       </div>
 
       <!-- 菜品网格 -->
-      <div class="border border-border bg-card">
+      <div class="overflow-hidden rounded-xl border border-border bg-card">
         <div class="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-2.5">
           <div class="flex items-center gap-2">
             <span class="text-sm font-semibold">{{ group.name }}</span>
-            <span class="font-mono text-[0.625rem] text-muted-foreground">
+            <span class="rounded-md bg-muted px-1.5 py-0.5 font-mono text-[0.625rem] text-muted-foreground">
               解锁 {{ group.unlocked }} / {{ group.total }} 道
             </span>
           </div>
           <span class="flex items-center gap-3 font-mono text-[0.5625rem] text-muted-foreground">
-            <span class="flex items-center gap-1"><span class="h-2.5 w-2.5 border border-border bg-card" /> 已解锁</span>
-            <span class="flex items-center gap-1"><span class="h-2.5 w-2.5 border border-border bg-muted" /> 未解锁</span>
+            <span class="flex items-center gap-1"><span class="h-2.5 w-2.5 rounded border border-border bg-card" /> 已解锁</span>
+            <span class="flex items-center gap-1"><span class="h-2.5 w-2.5 rounded border border-border bg-muted" /> 未解锁</span>
           </span>
         </div>
 
@@ -373,13 +385,13 @@ onMounted(() => load(false));
           <div
             v-for="d in sortedDishes"
             :key="d.dishId"
-            class="group flex min-w-0 flex-col items-center gap-1 border p-1.5 transition-colors"
+            class="group flex min-w-0 flex-col overflow-hidden rounded-lg border transition-all"
             :class="d.learned
-              ? 'border-border bg-card hover:border-accent/60'
+              ? 'border-amber-300/60 bg-gradient-to-b from-amber-50/70 to-white hover:border-amber-400 hover:shadow-sm'
               : 'border-border/60 bg-muted/30'"
-            :title="`${d.name} · 解锁等级 ${d.requiredLevel} · ${d.points} 分`"
+            :title="`${d.name} · 解锁等级 ${d.requiredLevel} · 售价 ${d.sellPrice} · ${d.points} 分`"
           >
-            <div class="relative aspect-square w-full overflow-hidden border border-border/70 bg-muted/40">
+            <div class="relative aspect-square w-full overflow-hidden bg-muted/40">
               <img
                 v-if="!brokenIcons[d.dishId]"
                 :src="d.icon"
@@ -397,11 +409,18 @@ onMounted(() => load(false));
 
               <!-- 左上角解锁等级 -->
               <span
-                class="absolute left-0 top-0 border-b border-r px-1 font-mono text-[0.5rem] font-bold leading-4"
+                class="absolute left-0 top-0 rounded-br-md px-1 font-mono text-[0.5rem] font-bold leading-4"
                 :class="d.learned
-                  ? 'border-primary bg-primary text-white'
-                  : 'border-border/70 bg-card/90 text-muted-foreground'"
+                  ? 'bg-rose-500 text-white'
+                  : 'bg-card/90 text-muted-foreground'"
               >{{ d.requiredLevel }}级</span>
+
+              <!-- 右上角菜系徽章 -->
+              <span
+                v-if="d.cuisine"
+                class="absolute right-0 top-0 grid h-4 min-w-4 place-items-center rounded-bl-md px-0.5 font-mono text-[0.5rem] font-bold leading-4"
+                :class="d.learned ? 'bg-emerald-500 text-white' : 'bg-muted text-muted-foreground'"
+              >{{ cuisineShort(d.cuisine) }}</span>
 
               <!-- 未解锁蒙层 -->
               <span
@@ -413,17 +432,20 @@ onMounted(() => load(false));
 
               <span
                 v-if="d.learned"
-                class="absolute bottom-0 right-0 grid h-4 w-4 place-items-center bg-emerald-500 text-white"
+                class="absolute bottom-0 right-0 grid h-4 w-4 place-items-center rounded-tl-md bg-emerald-500 text-white"
                 title="已解锁"
               >
                 <Check class="h-2.5 w-2.5" :stroke-width="3" />
               </span>
             </div>
 
-            <p
-              class="w-full truncate text-center text-[0.625rem] leading-4"
-              :class="d.learned ? 'font-medium' : 'text-muted-foreground'"
-            >{{ d.name }}</p>
+            <!-- 底部名称条 -->
+            <div
+              class="flex w-full items-center justify-center px-1 py-1 text-center text-[0.625rem] leading-4"
+              :class="d.learned ? 'bg-gradient-to-r from-amber-500 to-orange-500 font-semibold text-white' : 'text-muted-foreground'"
+            >
+              <span class="truncate">{{ d.name }}</span>
+            </div>
           </div>
         </div>
 

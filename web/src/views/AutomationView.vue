@@ -14,7 +14,7 @@ const emit = defineEmits(['toast']);
 const GROUPS = [
   { key: 'general', title: '总设置', desc: '升级、升星与任务奖励', icon: TrendingUp, chip: '59 130 246' },
   { key: 'business', title: '经营设置', desc: '菜单、员工、宠物与商城', icon: Store, chip: '16 185 129' },
-  { key: 'social', title: '社交设置', desc: '偷师、揭发、蹭饭与拜访', icon: Users, chip: '245 158 11' },
+  { key: 'social', title: '社交设置', desc: '偷师、揭发、蹭饭、邮件与拜访', icon: Users, chip: '245 158 11' },
   { key: 'system', title: '系统设置', desc: '商城读取、购买与道具使用', icon: Settings2, chip: '139 92 246' },
 ];
 

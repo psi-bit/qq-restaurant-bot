@@ -6,7 +6,7 @@
    方向：柔和圆角控制台。浅青灰底 / 白卡 / 蓝主色 / 橙点缀。
    变量统一为 "R G B" 三元组，Tailwind 才能正确生成 /透明度 修饰符。 */
 :root {
-  --background: 237 243 244;      /* #edf3f4 */
+  --background: 255 255 255;      /* #ffffff */
   --foreground: 23 39 44;         /* #17272c */
   --card: 255 255 255;
   --card-foreground: 23 39 44;

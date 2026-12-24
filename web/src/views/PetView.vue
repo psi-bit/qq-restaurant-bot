@@ -88,23 +88,22 @@ onMounted(() => load(true, false));
 <template>
   <section class="min-w-0 space-y-3">
     <!-- 宠物详情 -->
-    <div class="border border-border bg-card">
-      <header class="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-2.5">
+    <div class="overflow-hidden rounded-xl border border-border bg-card">
+      <header class="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-gradient-to-r from-orange-100/70 via-amber-100/40 to-rose-100/40 px-4 py-2.5">
         <div class="flex items-center gap-2">
-          <PawPrint class="h-4 w-4 text-accent" :stroke-width="1.8" />
+          <span class="grid h-7 w-7 place-items-center rounded-lg bg-orange-500/15 text-orange-600">
+            <PawPrint class="h-4 w-4" :stroke-width="1.8" />
+          </span>
           <span class="text-sm font-semibold">宠物详情</span>
           <span
-            class="border px-1.5 py-px font-mono text-[0.5625rem]"
-            :class="pet.active ? 'border-emerald-500/60 text-emerald-600' : 'border-border text-muted-foreground'"
+            class="rounded-full px-2 py-0.5 text-[0.5625rem] font-semibold"
+            :class="pet.active ? 'bg-emerald-100/80 text-emerald-700' : 'bg-muted text-muted-foreground'"
           >{{ pet.active ? '守护中' : '未启用' }}</span>
         </div>
         <div class="flex items-center gap-2">
-          <span
-            class="flex items-center gap-1 font-mono text-[0.625rem]"
-            :class="online ? 'text-muted-foreground' : 'text-destructive'"
-          >
-            <CircleAlert v-if="!online" class="h-3 w-3" :stroke-width="2" />
-            {{ online ? '账号在线' : '账号离线，操作不可用' }}
+          <span class="flex items-center gap-1 rounded-full px-2 py-0.5 font-mono text-[0.5625rem]" :class="online ? 'bg-muted/60 text-muted-foreground' : 'bg-destructive/10 text-destructive'">
+            <span class="h-1.5 w-1.5 rounded-full" :class="online ? 'bg-emerald-500' : 'bg-destructive'"></span>
+            {{ online ? '账号在线' : '账号离线' }}
           </span>
           <Button size="sm" variant="outline" :disabled="loading" @click="load(true, false)">
             <RefreshCw class="h-3 w-3" :stroke-width="2" :class="loading ? 'animate-spin' : ''" /> 刷新
@@ -112,15 +111,15 @@ onMounted(() => load(true, false));
         </div>
       </header>
 
-      <div class="grid gap-4 p-4 md:grid-cols-[132px_1fr]">
+      <div class="grid gap-4 p-4 md:grid-cols-[150px_1fr]">
         <!-- 左：宠物图标 -->
         <div class="flex flex-col items-center gap-2">
-          <div class="relative grid aspect-square w-full max-w-[132px] place-items-center overflow-hidden border border-border bg-gradient-to-br from-amber-100/70 via-orange-100/50 to-rose-100/40">
+          <div class="relative grid aspect-square w-full max-w-[150px] place-items-center overflow-hidden rounded-2xl ring-1 ring-orange-200/60 bg-gradient-to-br from-amber-100 via-orange-100/60 to-rose-100/50">
             <img
               v-if="!petIconBroken"
               :src="PET_ICON"
               :alt="petInfo ? petInfo.name : '宠物'"
-              class="h-full w-full object-contain"
+              class="h-full w-full object-contain drop-shadow-sm"
               @error="petIconBroken = true"
             />
             <span v-else class="text-3xl font-extrabold text-foreground/40">
@@ -128,7 +127,7 @@ onMounted(() => load(true, false));
             </span>
             <span
               v-if="petInfo && petInfo.rarity"
-              class="absolute left-0 top-0 bg-foreground px-1 py-0.5 font-mono text-[0.5rem] font-bold leading-none text-background"
+              class="absolute left-2 top-2 rounded-md bg-amber-500 px-1.5 py-0.5 font-mono text-[0.5rem] font-bold leading-none text-white shadow-sm"
             >{{ petInfo.rarity }}★</span>
           </div>
           <p class="text-center font-display text-sm font-bold">{{ petInfo ? petInfo.name : '还没有宠物' }}</p>
@@ -138,14 +137,15 @@ onMounted(() => load(true, false));
         <div class="min-w-0 space-y-3">
           <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
             <span class="font-display text-lg font-bold leading-none">{{ petInfo ? petInfo.name : '—' }}</span>
-            <span class="font-mono text-[0.625rem] text-muted-foreground">
-              拦截概率 <span class="font-bold text-accent">{{ petInfo ? petInfo.guardText : '—' }}</span>
+            <span class="flex items-center gap-1 rounded-lg border border-amber-300/60 bg-amber-50 px-2 py-1 font-mono text-[0.625rem] text-amber-800">
+              <Shield class="h-3 w-3 text-amber-600" :stroke-width="2" />
+              拦截概率 <span class="font-bold">{{ petInfo ? petInfo.guardText : '—' }}</span>
             </span>
           </div>
 
           <!-- 技能 -->
-          <div class="flex items-start gap-2.5 border border-border/70 bg-muted/30 px-3 py-2">
-            <div class="grid h-9 w-9 shrink-0 place-items-center overflow-hidden border border-border bg-card">
+          <div class="flex items-start gap-2.5 rounded-xl border border-border/70 bg-muted/30 px-3 py-2.5">
+            <div class="grid h-10 w-10 shrink-0 place-items-center overflow-hidden rounded-lg border border-border bg-card">
               <img
                 v-if="!skillIconBroken"
                 :src="SKILL_ICON"
@@ -153,11 +153,11 @@ onMounted(() => load(true, false));
                 class="h-full w-full object-contain"
                 @error="skillIconBroken = true"
               />
-              <ShieldCheck v-else class="h-4 w-4 text-accent" :stroke-width="1.8" />
+              <ShieldCheck v-else class="h-5 w-5 text-orange-500" :stroke-width="1.8" />
             </div>
             <div class="min-w-0">
               <p class="flex items-center gap-1 text-[0.8125rem] font-semibold">
-                <Sparkles class="h-3 w-3 text-accent" :stroke-width="2" />
+                <Sparkles class="h-3 w-3 text-amber-500" :stroke-width="2" />
                 {{ petInfo && petInfo.skill ? petInfo.skill.name : '暂无技能' }}
               </p>
               <p class="mt-0.5 text-[0.6875rem] leading-relaxed text-muted-foreground">
@@ -170,17 +170,17 @@ onMounted(() => load(true, false));
           <div>
             <div class="flex flex-wrap items-baseline justify-between gap-2">
               <span class="flex items-center gap-1 font-mono text-[0.5625rem] uppercase tracking-[0.08em] text-muted-foreground">
-                <Bone class="h-3 w-3" :stroke-width="1.8" /> 猫粮剩余
+                <Bone class="h-3 w-3 text-amber-500" :stroke-width="1.8" /> 猫粮剩余
               </span>
               <span class="font-mono text-[0.625rem] tabular-nums">
                 <span class="font-bold text-foreground">{{ pet.food.remainText }}</span>
                 <span class="text-muted-foreground"> / {{ pet.food.capText }}</span>
-                <span class="ml-2 font-bold text-accent">{{ pet.food.percent }}%</span>
+                <span class="ml-2 font-bold text-orange-500">{{ pet.food.percent }}%</span>
               </span>
             </div>
-            <div class="mt-1.5 h-3 w-full overflow-hidden border border-border bg-muted">
+            <div class="mt-1.5 h-3 w-full overflow-hidden rounded-full border border-border bg-muted">
               <div
-                class="h-full bg-gradient-to-r from-amber-300 via-orange-400 to-rose-400 transition-all duration-500 ease-out-quart"
+                class="h-full rounded-full bg-gradient-to-r from-amber-300 via-orange-400 to-rose-400 transition-all duration-500 ease-out-quart"
                 :style="{ width: `${Math.max(2, pet.food.percent)}%` }"
               />
             </div>
@@ -224,17 +224,19 @@ onMounted(() => load(true, false));
     </div>
 
     <!-- 守护记录 -->
-    <div class="border border-border bg-card">
-      <header class="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-2.5">
+    <div class="overflow-hidden rounded-xl border border-border bg-card">
+      <header class="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-gradient-to-r from-orange-100/70 via-amber-100/40 to-rose-100/40 px-4 py-2.5">
         <div class="flex items-center gap-2">
-          <Utensils class="h-4 w-4 text-accent" :stroke-width="1.8" />
+          <span class="grid h-7 w-7 place-items-center rounded-lg bg-orange-500/15 text-orange-600">
+            <Utensils class="h-4 w-4" :stroke-width="1.8" />
+          </span>
           <span class="text-sm font-semibold">守护记录</span>
           <span class="font-mono text-[0.625rem] text-muted-foreground">{{ pet.records.length }} 条</span>
         </div>
         <div class="flex items-center gap-3">
-          <span class="flex items-center gap-1 font-mono text-[0.625rem] text-muted-foreground">
-            <Coins class="h-3 w-3 text-accent" :stroke-width="1.8" />
-            今日帮你追回 <span class="font-bold text-accent tabular-nums">{{ fmtNumber(pet.todayRecovered) }}</span> 金币
+          <span class="flex items-center gap-1 rounded-lg border border-amber-300/60 bg-amber-50 px-2 py-1 font-mono text-[0.625rem] text-amber-800">
+            <Coins class="h-3 w-3 text-amber-600" :stroke-width="1.8" />
+            今日追回 <span class="font-bold tabular-nums">{{ fmtNumber(pet.todayRecovered) }}</span> 金币
           </span>
           <Button size="sm" variant="outline" :disabled="!canOperate" @click="refreshRecords">
             <RefreshCw class="h-3 w-3" :stroke-width="2" /> 刷新记录
@@ -263,11 +265,11 @@ onMounted(() => load(true, false));
             v-if="r.visitorAvatar"
             :src="r.visitorAvatar"
             :alt="r.visitorName"
-            class="h-7 w-7 shrink-0 border border-border object-cover"
+            class="h-7 w-7 shrink-0 rounded-full border border-border object-cover"
             referrerpolicy="no-referrer"
             @error="$event.target.style.display = 'none'"
           />
-          <span v-else class="grid h-7 w-7 shrink-0 place-items-center border border-border bg-muted font-mono text-[0.5rem] text-muted-foreground">
+          <span v-else class="grid h-7 w-7 shrink-0 place-items-center rounded-full border border-border bg-muted font-mono text-[0.5rem] text-muted-foreground">
             {{ (r.visitorName || '?').slice(0, 1) }}
           </span>
           <div class="min-w-0">
@@ -276,13 +278,13 @@ onMounted(() => load(true, false));
           </div>
         </div>
         <span class="font-mono text-[0.625rem] tabular-nums text-muted-foreground">{{ r.time }}</span>
-        <span class="text-right font-mono text-xs font-bold tabular-nums" :class="r.gold > 0 ? 'text-accent' : 'text-muted-foreground'">
+        <span class="text-right font-mono text-xs font-bold tabular-nums" :class="r.gold > 0 ? 'text-orange-500' : 'text-muted-foreground'">
           +{{ fmtNumber(r.gold) }}
         </span>
         <span class="text-right">
           <span
-            class="border px-1.5 py-px font-mono text-[0.5625rem]"
-            :class="r.success ? 'border-emerald-500/60 text-emerald-600' : 'border-destructive/60 text-destructive'"
+            class="rounded-full px-1.5 py-px font-mono text-[0.5625rem] font-semibold"
+            :class="r.success ? 'bg-emerald-100/80 text-emerald-700' : 'bg-destructive/10 text-destructive'"
           >{{ r.success ? '成功拦下' : '没拦住' }}</span>
         </span>
       </div>

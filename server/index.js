@@ -18,6 +18,7 @@ const CAIPU_DIR = path.join(PROJECT_ROOT, 'picture', 'caipu');
 const PET_DIR = path.join(path.dirname(CAIPU_DIR), 'pet');
 const DEX_DIR = path.join(path.dirname(CAIPU_DIR), 'dex');
 const ITEM_DIR = path.join(PROJECT_ROOT, 'picture', 'item');
+const ACTIVITY_DIR = path.join(PROJECT_ROOT, 'picture', 'activity');
 const WEB_DIR = fs.existsSync(DIST_DIR) ? DIST_DIR : WEB_ROOT;
 
 const MIME = {
@@ -82,6 +83,11 @@ function serveCaipu(req, res, pathname) {
 /** 道具图标：/item/<itemId>.png → picture/item/ */
 function serveItem(req, res, pathname) {
   return servePicture(req, res, pathname, '/item/', ITEM_DIR);
+}
+
+/** 活动贴图：/activity/<file>.png → picture/activity/ */
+function serveActivity(req, res, pathname) {
+  return servePicture(req, res, pathname, '/activity/', ACTIVITY_DIR);
 }
 
 function servePicture(req, res, pathname, prefix, dir) {
@@ -178,6 +184,18 @@ const routes = [
   ['GET', '/api/game/friends', api.gameFriends],
   ['POST', '/api/game/friends/refresh', api.gameFriendRefresh],
   ['GET', '/api/game/friend/card', api.gameFriendCard],
+  ['GET', '/api/game/mail', api.gameMail],
+  ['POST', '/api/game/mail/refresh', api.gameMailRefresh],
+  ['POST', '/api/game/mail/draw', (req, body) => api.gameMailDraw(req, body)],
+  ['POST', '/api/game/mail/delete', (req, body) => api.gameMailDelete(req, body)],
+  ['GET', '/api/game/notice', api.gameNotice],
+  ['POST', '/api/game/notice/refresh', api.gameNoticeRefresh],
+  ['GET', '/api/game/activity', api.gameActivity],
+  ['POST', '/api/game/activity/refresh', api.gameActivityRefresh],
+  ['POST', '/api/game/activity/invitees', (req, body) => api.gameActivityInvitees(req, body)],
+  ['POST', '/api/game/activity/claim', (req, body) => api.gameActivityClaim(req, body)],
+  ['POST', '/api/game/activity/invitecat/claim', (req, body) => api.gameInviteCatClaim(req, body)],
+  ['POST', '/api/game/activity/invitecat/refresh', (req, body) => api.gameInviteCatRefresh(req, body)],
   ['POST', '/api/game/tasks/refresh', api.gameTasksRefresh],
   ['POST', '/api/game/friends/records', api.gameFriendRecords],
   ['POST', '/api/game/friend/steal', api.gameFriendSteal],
@@ -198,6 +216,9 @@ const routes = [
   ['POST', '/api/game/strategy', api.gameStrategyUpdate],
   ['GET', '/api/game/version', api.gameVersionInfo],
   ['POST', '/api/game/version', api.gameVersionUpdate],
+  ['GET', '/api/notify', api.notifyInfo],
+  ['POST', '/api/notify', api.notifyUpdate],
+  ['POST', '/api/notify/test', api.notifyTest],
   ['POST', '/api/admin/accounts/reset-password', api.adminResetPassword],
   ['POST', '/api/admin/accounts/ban', api.adminBanAccount],
   ['POST', '/api/admin/accounts/role', api.adminSetRole],
@@ -228,6 +249,7 @@ async function handleRequest(req, res) {
   if (pathname.startsWith('/pet/')) return servePet(req, res, pathname);
   if (pathname.startsWith('/dex/')) return serveDex(req, res, pathname);
   if (pathname.startsWith('/item/')) return serveItem(req, res, pathname);
+  if (pathname.startsWith('/activity/')) return serveActivity(req, res, pathname);
 
   return serveStatic(req, res, pathname);
 }
@@ -264,4 +286,13 @@ activeServer.listen(PORT, HOST, () => {
   });
   // 自动化设置调度（每 15 秒检查一次到点的功能）
   require('./game/automation').start();
+});
+
+activeServer.on('error', (err) => {
+  if (err && err.code === 'EADDRINUSE') {
+    console.error(`端口 ${PORT} 已被其他进程占用，服务启动失败。请先停止占用该端口的服务（如 stop.bat），或通过 PORT 环境变量换一个端口。`);
+  } else {
+    console.error(`服务启动失败：${err && err.message ? err.message : err}`);
+  }
+  process.exit(1);
 });

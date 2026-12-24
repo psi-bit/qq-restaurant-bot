@@ -150,6 +150,10 @@ async function clearMenu(id) {
   return withMenuSession(id, (session) => session.clearMenu());
 }
 
+async function learnDish(dishId, id) {
+  return withMenuSession(id, (session) => session.learnDish(dishId));
+}
+
 async function removeSlotDish(dishId, slotId, id) {
   return withMenuSession(id, (session) => session.removeSlotDish(dishId, slotId));
 }
@@ -160,6 +164,36 @@ async function buyDishStock(items, id) {
 
 async function autoAddDishes(id) {
   return withMenuSession(id, (session) => session.autoAddDishes());
+}
+
+/* ------------------------------ 邮件 / 公告 ------------------------------ */
+async function refreshMails(id) {
+  return withMenuSession(id, (session) => session.mailList());
+}
+
+async function drawMailAttach(mailId, id) {
+  return withMenuSession(id, (session) => session.drawMailAttach(mailId));
+}
+
+async function delMail(mailId, id) {
+  return withMenuSession(id, (session) => session.delMail(mailId));
+}
+
+async function refreshNotices(id) {
+  return withMenuSession(id, (session) => session.noticeList());
+}
+
+/* ------------------------------ 活动（集拼图） ------------------------------ */
+async function refreshActivities(id) {
+  return withMenuSession(id, (session) => session.activityList());
+}
+
+async function activityInvitees(activityId, id) {
+  return withMenuSession(id, (session) => session.activityInvitees(activityId));
+}
+
+async function claimActivityStage(activityId, stageId, id) {
+  return withMenuSession(id, (session) => session.claimActivityStage(activityId, stageId));
 }
 
 /* ------------------------------ 员工 ------------------------------ */
@@ -439,9 +473,17 @@ module.exports = {
   restServe,
   dishMenuView,
   clearMenu,
+  learnDish,
   removeSlotDish,
   buyDishStock,
   autoAddDishes,
+  refreshMails,
+  drawMailAttach,
+  delMail,
+  refreshNotices,
+  refreshActivities,
+  activityInvitees,
+  claimActivityStage,
   staffView,
   hireStaff,
   changeStaffJob,

@@ -1,0 +1,93 @@
+[
+ {
+  "activity_id": 2026121001,
+  "stage_id": 1,
+  "target": 1,
+  "claim_limit": 1,
+  "rewards": [
+   { "kind": 1, "asset_id": 3, "count": 360 }
+  ]
+ },
+ {
+  "activity_id": 2026121001,
+  "stage_id": 2,
+  "target": 2,
+  "claim_limit": 1,
+  "rewards": [
+   { "kind": 1, "asset_id": 3, "count": 720 }
+  ]
+ },
+ {
+  "activity_id": 2026121001,
+  "stage_id": 3,
+  "target": 3,
+  "claim_limit": 1,
+  "rewards": [
+   { "kind": 2, "asset_id": 1110002, "count": 1 },
+   { "kind": 2, "asset_id": 1110003, "count": 1 }
+  ]
+ },
+ {
+  "activity_id": 2026121001,
+  "stage_id": 4,
+  "target": 4,
+  "claim_limit": 1,
+  "rewards": [
+   { "kind": 1, "asset_id": 3, "count": 360 }
+  ]
+ },
+ {
+  "activity_id": 2026121001,
+  "stage_id": 5,
+  "target": 5,
+  "claim_limit": 1,
+  "rewards": [
+   { "kind": 1, "asset_id": 3, "count": 360 }
+  ]
+ },
+ {
+  "activity_id": 2026121001,
+  "stage_id": 6,
+  "target": 6,
+  "claim_limit": 1,
+  "rewards": [
+   { "kind": 1, "asset_id": 3, "count": 360 }
+  ]
+ },
+ {
+  "activity_id": 2026121001,
+  "stage_id": 7,
+  "target": 7,
+  "claim_limit": 1,
+  "rewards": [
+   { "kind": 1, "asset_id": 3, "count": 360 }
+  ]
+ },
+ {
+  "activity_id": 2026121001,
+  "stage_id": 8,
+  "target": 8,
+  "claim_limit": 1,
+  "rewards": [
+   { "kind": 1, "asset_id": 3, "count": 360 }
+  ]
+ },
+ {
+  "activity_id": 2026121001,
+  "stage_id": 9,
+  "target": 9,
+  "claim_limit": 1,
+  "rewards": [
+   { "kind": 1, "asset_id": 3, "count": 360 }
+  ]
+ },
+ {
+  "activity_id": 2026121001,
+  "stage_id": 10,
+  "target": 10,
+  "claim_limit": 1,
+  "rewards": [
+   { "kind": 1, "asset_id": 3, "count": 360 }
+  ]
+ }
+]

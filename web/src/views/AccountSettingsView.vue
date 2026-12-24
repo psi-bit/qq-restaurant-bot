@@ -10,6 +10,9 @@ import { api } from '../api';
 
 const props = defineProps({
   account: { type: Object, default: () => ({}) },
+  // 由父级 SettingsView 控制显示哪些区块：默认都显示
+  showSecurity: { type: Boolean, default: true },
+  showRenew: { type: Boolean, default: true },
 });
 const emit = defineEmits(['toast', 'account-updated']);
 
@@ -180,7 +183,7 @@ onUnmounted(() => { clearInterval(confirmTimer); confirmTimer = null; });
 <template>
   <div class="flex min-w-0 flex-col gap-3">
     <!-- 上方卡片：密码与免验证登录 -->
-    <section class="surface overflow-hidden">
+    <section v-if="showSecurity" class="surface overflow-hidden">
       <header class="flex items-center justify-between border-b border-border bg-muted/40 px-4 py-3">
         <span class="flex items-center gap-1.5 text-xs font-semibold">
           <KeyRound class="h-3.5 w-3.5" :stroke-width="1.8" /> 登录安全
@@ -264,7 +267,7 @@ onUnmounted(() => { clearInterval(confirmTimer); confirmTimer = null; });
     </section>
 
     <!-- 下方卡片：卡密续费 -->
-    <section class="surface overflow-hidden">
+    <section v-if="showRenew" class="surface overflow-hidden">
       <header class="flex items-center justify-between border-b border-border bg-muted/40 px-4 py-3">
         <span class="flex items-center gap-1.5 text-xs font-semibold">
           <Ticket class="h-3.5 w-3.5" :stroke-width="1.8" /> 续费与额度

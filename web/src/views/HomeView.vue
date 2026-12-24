@@ -9,7 +9,7 @@ import {
   TrendingUp, ChefHat, ScrollText, ListFilter, CircleX, CircleAlert,
   Minus, Plus,
   KeyRound, Copy, Eye, EyeOff, RotateCcw, Smartphone,
-  UtensilsCrossed, Menu, LogOut, Bot, ChevronDown, ChevronUp,
+  UtensilsCrossed, Menu, LogOut, Bot, ChevronDown, ChevronUp, Mail, PartyPopper,
 } from '@lucide/vue';
 import Card from '../components/ui/Card.vue';
 import Badge from '../components/ui/Badge.vue';
@@ -30,6 +30,8 @@ import DexView from './DexView.vue';
 import ProfileView from './ProfileView.vue';
 import SettingsView from './SettingsView.vue';
 import AutomationView from './AutomationView.vue';
+import MessagesView from './MessagesView.vue';
+import ActivityView from './ActivityView.vue';
 
 const props = defineProps({
   account: { type: Object, default: () => ({}) },
@@ -469,6 +471,8 @@ const BASE_NAV_GROUPS = [
     items: [
       { id: 'friends', label: '好友', icon: Users },
       { id: 'collection', label: '图鉴', icon: BookMarked },
+      { id: 'messages', label: '消息', icon: Mail },
+      { id: 'activity', label: '活动', icon: PartyPopper },
     ],
   },
   {
@@ -502,7 +506,7 @@ const allNavItems = computed(() => navGroups.value.flatMap((group) => group.item
 const activeModule = computed(() => allNavItems.value.find((item) => item.id === activeNav.value) || allNavItems.value[0] || { label: '主页', icon: House });
 const isHome = computed(() => activeNav.value === 'home');
 
-const BUILT_PAGES = ['home', 'profile', 'recipes', 'cardkeys', 'account', 'shop', 'staff', 'pets', 'friends', 'collection', 'settings', 'automation'];
+const BUILT_PAGES = ['home', 'profile', 'recipes', 'cardkeys', 'account', 'shop', 'staff', 'pets', 'friends', 'collection', 'messages', 'activity', 'settings', 'automation'];
 
 function selectNav(item) {
   if (ADMIN_ONLY.includes(item.id) && !isAdmin.value) {
@@ -511,6 +515,11 @@ function selectNav(item) {
   }
   activeNav.value = item.id;
   mobileOpen.value = false;
+  // 导航项较多（矮屏会滚动），切页后把当前项滚进可视区
+  nextTick(() => {
+    const el = document.querySelector('.nav-scroll .nav-link.is-active');
+    if (el && el.scrollIntoView) el.scrollIntoView({ block: 'nearest' });
+  });
   // 主页数据挂在 HomeView 自身（组件常驻，切页不重建），必须切回来时立刻重拉，
   // 否则会停留在上次进入时的等级/经验/金币快照，要等 30 秒轮询或 F5 才更新
   if (item.id === 'home') loadGame();
@@ -818,6 +827,20 @@ onUnmounted(() => {
       <DexView
         :key="accountEpoch"
         v-else-if="activeNav === 'collection'"
+        :account="account"
+        @toast="forwardToast"
+      />
+
+      <MessagesView
+        :key="accountEpoch"
+        v-else-if="activeNav === 'messages'"
+        :account="account"
+        @toast="forwardToast"
+      />
+
+      <ActivityView
+        :key="accountEpoch"
+        v-else-if="activeNav === 'activity'"
         :account="account"
         @toast="forwardToast"
       />

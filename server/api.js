@@ -4,6 +4,7 @@ const crypto = require('node:crypto');
 const store = require('./store');
 const security = require('./security');
 const mailer = require('./mailer');
+const notify = require('./notify');
 const cardkeys = require('./cardkeys');
 const { validateEmail, validatePassword, validateCardKey } = require('./validators');
 const manager = require('./game/manager');
@@ -13,6 +14,7 @@ const gameStore = require('./game/store');
 const gameProvider = require('./game/provider');
 const automation = require('./game/automation');
 const gameVersion = require('./game/version');
+const activityLib = require('./game/activity');
 
 const SESSION_TTL = 7 * 24 * 60 * 60 * 1000;
 const CAPTCHA_TTL = 5 * 60 * 1000;
@@ -1591,6 +1593,235 @@ async function gameFriendRefresh(req) {
   }
 }
 
+/* ------------------------------ 邮件 / 公告 ------------------------------ */
+function mailCacheView(record) {
+  return {
+    mails: Array.isArray(record && record.mails) ? record.mails : [],
+    mailsAt: (record && record.mailsAt) || null,
+    online: Boolean(record && record.running && record.status === 'online'),
+  };
+}
+
+/** 读取缓存的邮件列表（首次点刷新才会向游戏拉取） */
+async function gameMail(req) {
+  const guard = gameGuard(req);
+  if (guard.error) return guard.error;
+  const rec = gameStore.find(guard.record.id) || guard.record;
+  return json(200, { ok: true, ...mailCacheView(rec) });
+}
+
+/** 向游戏重新拉取邮件列表：CSMailList */
+async function gameMailRefresh(req) {
+  const guard = gameGuard(req);
+  if (guard.error) return guard.error;
+  try {
+    const mails = await manager.refreshMails(guard.record.id);
+    const rec = gameStore.find(guard.record.id) || guard.record;
+    return json(200, {
+      ok: true,
+      message: `邮件已同步（${mails.length} 封）`,
+      ...mailCacheView(rec),
+    });
+  } catch (err) {
+    return json(400, { ok: false, message: err.message });
+  }
+}
+
+/** 领取邮件附件：CSDrawAttach {1: mailId} */
+async function gameMailDraw(req, body) {
+  const guard = gameGuard(req);
+  if (guard.error) return guard.error;
+  const mailId = Number((body && body.mailId) || 0);
+  if (!mailId) return json(400, { ok: false, message: '缺少邮件 ID' });
+  try {
+    const result = await manager.drawMailAttach(mailId, guard.record.id);
+    const rec = gameStore.find(guard.record.id) || guard.record;
+    const r = result.reward;
+    const rewardText = r ? `（奖励：类型 ${r.type} / 编号 ${r.id} / 数量 ${r.count}）` : '';
+    return json(200, {
+      ok: true,
+      message: `已领取邮件附件${rewardText}`,
+      result,
+      ...mailCacheView(rec),
+      mails: result.mails || mailCacheView(rec).mails,
+    });
+  } catch (err) {
+    return json(400, { ok: false, message: err.message });
+  }
+}
+
+/** 删除邮件：CSDelMail {1: mailId, 2: 0} */
+async function gameMailDelete(req, body) {
+  const guard = gameGuard(req);
+  if (guard.error) return guard.error;
+  const mailId = Number((body && body.mailId) || 0);
+  if (!mailId) return json(400, { ok: false, message: '缺少邮件 ID' });
+  try {
+    const result = await manager.delMail(mailId, guard.record.id);
+    const rec = gameStore.find(guard.record.id) || guard.record;
+    return json(200, {
+      ok: true,
+      message: '邮件已删除',
+      ...mailCacheView(rec),
+      mails: result.mails || mailCacheView(rec).mails,
+    });
+  } catch (err) {
+    return json(400, { ok: false, message: err.message });
+  }
+}
+
+function noticeCacheView(record) {
+  return {
+    notices: Array.isArray(record && record.notices) ? record.notices : [],
+    noticesAt: (record && record.noticesAt) || null,
+    online: Boolean(record && record.running && record.status === 'online'),
+  };
+}
+
+/** 读取缓存的系统公告 */
+async function gameNotice(req) {
+  const guard = gameGuard(req);
+  if (guard.error) return guard.error;
+  const rec = gameStore.find(guard.record.id) || guard.record;
+  return json(200, { ok: true, ...noticeCacheView(rec) });
+}
+
+/** 向游戏重新拉取系统公告：CSNoticeList */
+async function gameNoticeRefresh(req) {
+  const guard = gameGuard(req);
+  if (guard.error) return guard.error;
+  try {
+    const notices = await manager.refreshNotices(guard.record.id);
+    const rec = gameStore.find(guard.record.id) || guard.record;
+    return json(200, {
+      ok: true,
+      message: `公告已同步（${notices.length} 条）`,
+      ...noticeCacheView(rec),
+      notices,
+    });
+  } catch (err) {
+    return json(400, { ok: false, message: err.message });
+  }
+}
+
+/* ------------------------------ 活动（集拼图） ------------------------------ */
+
+function activityPayload(record) {
+  const view = activityLib.buildActivityView(record);
+  return {
+    ...view,
+    inviteCat: activityLib.buildInviteCatView(record),
+    inviterUid: String((record && record.uid) || ''),
+    online: Boolean(record && record.running && record.status === 'online'),
+  };
+}
+
+/** 读取缓存的活动列表（首次进页面或点刷新时才向游戏拉取） */
+async function gameActivity(req) {
+  const guard = gameGuard(req);
+  if (guard.error) return guard.error;
+  const rec = gameStore.find(guard.record.id) || guard.record;
+  return json(200, { ok: true, ...activityPayload(rec) });
+}
+
+/** 向游戏重新拉活动列表：CSActivityList */
+async function gameActivityRefresh(req) {
+  const guard = gameGuard(req);
+  if (guard.error) return guard.error;
+  try {
+    const result = await manager.refreshActivities(guard.record.id);
+    const rec = gameStore.find(guard.record.id) || guard.record;
+    const count = result && result.activities ? result.activities.length : 0;
+    return json(200, { ok: true, message: `活动已同步（${count} 个）`, ...activityPayload(rec) });
+  } catch (err) {
+    return json(400, { ok: false, message: err.message });
+  }
+}
+
+/** 活动邀请记录：CSActivityInviteeList */
+async function gameActivityInvitees(req, body) {
+  const guard = gameGuard(req);
+  if (guard.error) return guard.error;
+  const activityId = Number((body && body.activityId) || 0);
+  if (!activityId) return json(400, { ok: false, message: '缺少活动 ID' });
+  try {
+    const result = await manager.activityInvitees(activityId, guard.record.id);
+    const rec = gameStore.find(guard.record.id) || guard.record;
+    return json(200, {
+      ok: true,
+      message: `邀请记录已同步（${result.invitees.length} 位）`,
+      activityId,
+      ...activityPayload(rec),
+    });
+  } catch (err) {
+    return json(400, { ok: false, message: err.message });
+  }
+}
+
+/** 领取活动档位奖励：CSActivityClaim */
+async function gameActivityClaim(req, body) {
+  const guard = gameGuard(req);
+  if (guard.error) return guard.error;
+  const activityId = Number((body && body.activityId) || 0);
+  const stageId = Number((body && body.stageId) || 0);
+  if (!activityId || !stageId) return json(400, { ok: false, message: '缺少活动或档位 ID' });
+  try {
+    const result = await manager.claimActivityStage(activityId, stageId, guard.record.id);
+    const rec = gameStore.find(guard.record.id) || guard.record;
+    const rewards = (result.rewards || []).map((r) => activityLib.rewardMeta(r));
+    const rewardText = rewards.length
+      ? `：${rewards.map((r) => `${r.name} ×${r.count}`).join('、')}`
+      : '';
+    return json(200, {
+      ok: true,
+      message: `已领取第 ${stageId} 档奖励${rewardText}`,
+      result,
+      rewards,
+      ...activityPayload(rec),
+    });
+  } catch (err) {
+    return json(400, { ok: false, message: err.message });
+  }
+}
+
+/** 领取邀请小橘猫档位奖励：复用任务领取 CSTaskClaim */
+async function gameInviteCatClaim(req, body) {
+  const guard = gameGuard(req);
+  if (guard.error) return guard.error;
+  const taskId = Number((body && body.taskId) || 0);
+  if (!taskId) return json(400, { ok: false, message: '缺少任务 ID' });
+  try {
+    const result = await manager.claimTask(taskId, guard.record.id);
+    const rec = gameStore.find(guard.record.id) || guard.record;
+    const rewards = (result.rewards || []).map((r) => activityLib.rewardMeta(r));
+    const rewardText = rewards.length
+      ? `：${rewards.map((r) => `${r.name} ×${r.count}`).join('、')}`
+      : '';
+    return json(200, {
+      ok: true,
+      message: `已领取邀请奖励${rewardText}`,
+      result,
+      rewards,
+      ...activityPayload(rec),
+    });
+  } catch (err) {
+    return json(400, { ok: false, message: err.message });
+  }
+}
+
+/** 重新同步邀请小橘猫任务（复用 CSTaskDef/CSTaskList） */
+async function gameInviteCatRefresh(req) {
+  const guard = gameGuard(req);
+  if (guard.error) return guard.error;
+  try {
+    const result = await manager.refreshTasks(guard.record.id);
+    const rec = gameStore.find(guard.record.id) || guard.record;
+    return json(200, { ok: true, message: '邀请任务已同步', result, ...activityPayload(rec) });
+  } catch (err) {
+    return json(400, { ok: false, message: err.message });
+  }
+}
+
 /** 只读好友名片：CSFriendCard，不进场景、不产生互动 */
 async function gameFriendCard(req, body, query) {
   const guard = gameGuard(req);
@@ -2014,6 +2245,36 @@ async function gameStrategyUpdate(req, body) {
   }
 }
 
+/** 通知提醒：读取当前绑定状态（API Key 只回显后 4 位） */
+async function notifyInfo(req) {
+  const guard = userGuard(req);
+  if (guard.error) return guard.error;
+  return json(200, { ok: true, ...notify.publicView() });
+}
+
+/** 通知提醒：保存 API Key / 标题 / 内容；保存后可用「测试发送」验证 */
+async function notifyUpdate(req, body) {
+  const guard = userGuard(req);
+  if (guard.error) return guard.error;
+  const cfg = notify.loadConfig();
+  const patch = body || {};
+  if (patch.apiKey !== undefined) cfg.apiKey = String(patch.apiKey || '').trim();
+  if (patch.title !== undefined) cfg.title = String(patch.title || '').trim();
+  if (patch.content !== undefined) cfg.content = String(patch.content || '').trim();
+  const saved = notify.saveConfig(cfg);
+  return json(200, { ok: true, message: '通知设置已保存', ...notify.publicView() });
+}
+
+/** 通知提醒：测试发送（用当前标题/内容向绑定 QQ 推一条） */
+async function notifyTest(req) {
+  const guard = userGuard(req);
+  if (guard.error) return guard.error;
+  if (!notify.isBound()) return json(400, { ok: false, message: '尚未绑定 API Key' });
+  const result = await notify.testSend();
+  if (result.sent) return json(200, { ok: true, message: '测试通知已发送', msgId: result.msgId });
+  return json(400, { ok: false, message: `发送失败：${result.reason}` });
+}
+
 /** 读取当前游戏客户端版本设置（全局生效） */
 async function gameVersionInfo(req) {
   const guard = userGuard(req);
@@ -2089,6 +2350,18 @@ module.exports = {
   gameFriendRefresh,
   gameFriendCard,
   gameTasksRefresh,
+  gameMail,
+  gameMailRefresh,
+  gameMailDraw,
+  gameMailDelete,
+  gameNotice,
+  gameNoticeRefresh,
+  gameActivity,
+  gameActivityRefresh,
+  gameActivityInvitees,
+  gameActivityClaim,
+  gameInviteCatClaim,
+  gameInviteCatRefresh,
   gameFriendRecords,
   gameFriendSteal,
   gameFriendExpose,
@@ -2108,4 +2381,7 @@ module.exports = {
   gameStrategyUpdate,
   gameVersionInfo,
   gameVersionUpdate,
+  notifyInfo,
+  notifyUpdate,
+  notifyTest,
 };
