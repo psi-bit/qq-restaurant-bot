@@ -98,13 +98,21 @@ async function refreshAccount() {
 async function boot() {
   const token = localStorage.getItem('qr-token');
   if (token) {
+    // 先按 hash 立即路由，避免刷新时闪登录页；再后台异步验证 token
+    route();
     const { status, data } = await api('/api/auth/me', { auth: true });
-    if (data.ok && status === 200) {
+    if (status === 200 && data.ok) {
       account.value = data.account;
     } else {
+      // token 失效：清掉并踢回登录页
       localStorage.removeItem('qr-token');
       account.value = null;
+      if (view.value === 'home') {
+        location.hash = '#/login';
+        route();
+      }
     }
+    return;
   }
   route();
 }

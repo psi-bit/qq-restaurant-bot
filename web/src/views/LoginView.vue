@@ -71,7 +71,7 @@ async function submit() {
 
     <div class="space-y-1.5">
       <Label for="login-password" class="flex items-center gap-1.5"><KeyRound class="h-3.5 w-3.5" /> 密码</Label>
-      <Input id="login-password" v-model="form.password" name="password" type="password" placeholder="免密账号可留空" autocomplete="current-password" />
+      <Input id="login-password" v-model="form.password" name="password" type="password" placeholder="123456" autocomplete="current-password" />
     </div>
 
     <div class="space-y-1.5">
